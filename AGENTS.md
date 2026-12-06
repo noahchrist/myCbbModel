@@ -74,6 +74,8 @@ API constraints learned the hard way:
 - Supabase: used only for auth; Postgres is unused (an old design). Don't remove the env vars.
 - No swap on the server (deliberately skipped). Revisit if model scripts (pandas/sklearn) run on the box alongside the ETL.
 - Old AWS (CloudWatch/EventBridge) scheduling was dropped in favor of cron.
+- `teamsMaster.seasons` (master.db) is stale: no team lists 2027 except West Florida (kpid 374, added 2026-12-06 as a new D1 team). Nothing reads the column yet; backfill 2027 for every kpid in `kenpom_raw` season 2027 when convenient.
+- New D1 teams: when the odds log warns "team names not in teamsMaster", find the kpid in `kenpom_raw`, insert a `teamsMaster` row (back up master.db first), then set the NULL `home_kpid`/`away_kpid` in `collect.db` `games` by team name.
 
 ## Working conventions
 
