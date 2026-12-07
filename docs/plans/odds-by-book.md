@@ -1,6 +1,6 @@
 # Plan: more sportsbooks, one row per game + book
 
-Branch: `odds-by-book`. Status: plan only, nothing implemented yet.
+Branch: `odds-by-book`. Status: implemented and tested locally (2026-12-07); see Test results.
 
 ## Goal
 
@@ -40,7 +40,6 @@ CREATE TABLE odds_lines (
     last_update TEXT,                -- the book's own quote time
     PRIMARY KEY (game_id, book, pulled_at)
 );
-CREATE INDEX idx_odds_lines_book ON odds_lines (book, pulled_at);
 ```
 
 Write rules (per game **and book**):
@@ -118,3 +117,15 @@ next 15-minute tick after the deploy's `git pull`. The migration has to be autom
 4. Rollback: revert the merge and restore `collect.db` from the backup (the old code would
    otherwise create an empty `odds_snapshots`). Pulls made in between are in `raw/odds/` and
    can be replayed.
+
+## Test results (2026-12-07, against copies of live data from that day)
+
+- Migration: 29,054 wide rows -> 33,180 `odds_lines` rows (FanDuel 11,580, DraftKings 21,600),
+  0.3 s. Every wide row rebuilds exactly from `odds_lines` (0 mismatches); second connect is a no-op.
+- Replay of 377 saved odds payloads (Dec 4–7): old code reproduced live data exactly (3,156 rows);
+  new code matched it for FanDuel/DraftKings with 0 mismatches.
+- Live pulls into a scratch DB: 8 books, cost 2 credits on both keys. Circa returns only on the paid key.
+- Three processes connecting at once to an unmigrated DB: one migrated, all saw the same rows.
+- An old-code run recreating `odds_snapshots` after migration: the next new-code run folds it
+  into `odds_snapshots_legacy` and `odds_lines`.
+- Syntax checked with the server's Python 3.10.12.

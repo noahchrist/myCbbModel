@@ -2,12 +2,12 @@
 
   games           one row per game; identity upserted from the odds feed, final score
                   written once from the scores feed
-  odds_snapshots  append-only, change-only: a pull adds a row for a game only when its lines
-                  differ from the game's latest row (so the first row ~ opening line seen, the
-                  last row before tip-off ~ closing line)
+  odds_lines      one row per (game, book, pull), change-only per book: a pull adds a row for
+                  a book only when its line differs from that book's latest row (so the first
+                  row ~ opening line seen, the last row before tip-off ~ closing line)
 
 Two jobs share this script (see run_odds.sh / run_daily.sh):
-    python 20_odds_snapshot.py --mode odds     # frequent; spreads+totals, costs 2 credits
+    python 20_odds_snapshot.py --mode odds     # frequent; spreads+totals, 8 books, costs 2 credits
     python 20_odds_snapshot.py --mode scores   # daily; costs 2 credits
     python 20_odds_snapshot.py                 # both
     python 20_odds_snapshot.py --odds-file A --scores-file B    # re-ingest saved payloads, no network
@@ -25,8 +25,8 @@ import requests
 
 from logger import get_logger
 from common import (
-    BOOKS, BOOK_FIELDS, ODDS_COLUMNS, SEASON, RunLog, connect_collect, fmt_ts,
-    load_payload, load_theodds_name_map, parse_ts, save_payload, utc_now,
+    BOOKS, ODDS_FIELDS, SEASON, RunLog, connect_collect, fmt_ts, latest_book_line,
+    load_payload, load_theodds_name_map, parse_ts, save_payload, utc_now, write_book_line,
 )
 
 logger = get_logger("20_odds_snapshot")
@@ -37,6 +37,8 @@ LOW_CREDIT_WARNING = 1000
 MIN_CREDITS_FOR_SCORES = 5
 # The odds job stops pulling below this so the daily scores job can keep running.
 ODDS_CREDIT_FLOOR = 100
+# 2 markets x 1 "region" (up to 10 books). A higher cost means the request changed shape.
+EXPECTED_ODDS_COST = 2
 
 EASTERN = ZoneInfo("America/New_York")
 
@@ -90,17 +92,17 @@ def game_date_et(commence_utc):
     return et.date().isoformat()
 
 
-def extract_book(bookmakers, book_key, prefix, home_team, cutoff=None):
-    """Flatten one bookmaker's h2h/spreads/totals into prefixed column names.
+def extract_book(bookmakers, book_key, home_team, cutoff=None):
+    """One bookmaker's h2h/spreads/totals as ({field: value}, book last_update).
 
     cutoff (the game's tip-off): a market whose own last_update is after it is a live in-game
-    quote and is dropped, so only pre-game lines are ever stored.
+    quote and is dropped, so only pre-game lines are ever stored. Returns ({}, None) if the
+    book doesn't list the game or has no pre-game markets.
     """
-    out = {}
     for book in bookmakers:
         if book.get("key") != book_key:
             continue
-        kept = 0
+        out, kept = {}, 0
         for market in book.get("markets", []):
             if cutoff is not None and market.get("last_update") and parse_ts(market["last_update"]) > cutoff:
                 continue
@@ -108,19 +110,17 @@ def extract_book(bookmakers, book_key, prefix, home_team, cutoff=None):
             for o in market.get("outcomes", []):
                 if market["key"] == "h2h":
                     side = "home" if o["name"] == home_team else "away"
-                    out[f"{prefix}_{side}_hhPrice"] = o["price"]
+                    out[f"{side}_hhPrice"] = o["price"]
                 elif market["key"] == "spreads":
                     side = "home" if o["name"] == home_team else "away"
-                    out[f"{prefix}_{side}_spread"] = o.get("point")
-                    out[f"{prefix}_{side}_spreadPrice"] = o["price"]
+                    out[f"{side}_spread"] = o.get("point")
+                    out[f"{side}_spreadPrice"] = o["price"]
                 elif market["key"] == "totals":
                     side = "over" if o["name"] == "Over" else "under"
-                    out[f"{prefix}_{side}"] = o.get("point")
-                    out[f"{prefix}_{side}Price"] = o["price"]
-        if kept:
-            out[f"{prefix}_last_update"] = book.get("last_update")
-        break
-    return out
+                    out[side] = o.get("point")
+                    out[f"{side}Price"] = o["price"]
+        return out, (book.get("last_update") if kept else None)
+    return {}, None
 
 
 # ==============================================
@@ -138,13 +138,6 @@ ON CONFLICT(game_id) DO UPDATE SET
     away_kpid         = COALESCE(excluded.away_kpid, games.away_kpid)
 """
 
-SNAPSHOT_COLUMNS = ["game_id", "pulled_at"] + ODDS_COLUMNS + [f"{p}_last_update" for p in BOOKS]
-INSERT_SNAPSHOT = (
-    f"INSERT OR IGNORE INTO odds_snapshots ({','.join(SNAPSHOT_COLUMNS)}) "
-    f"VALUES ({','.join('?' * len(SNAPSHOT_COLUMNS))})"
-)
-
-
 def upsert_game(conn, game, name_map, now, unmapped):
     home, away = game["home_team"], game["away_team"]
     home_kpid, away_kpid = name_map.get(home), name_map.get(away)
@@ -159,44 +152,43 @@ def upsert_game(conn, game, name_map, now, unmapped):
     return commence
 
 
-def latest_odds(conn, game_id):
-    row = conn.execute(
-        f"SELECT {','.join(SNAPSHOT_COLUMNS[2:])} FROM odds_snapshots WHERE game_id = ? "
-        "ORDER BY pulled_at DESC LIMIT 1", (game_id,)).fetchone()
-    return row
-
-
 def ingest_odds(conn, odds_data, name_map, now):
-    """Returns (rows written, new games, already tipped, unchanged, unmapped)."""
-    unmapped, snapshots, started, unchanged, new_games = set(), 0, 0, 0, 0
+    """Returns (rows written, new games, already tipped, unchanged book lines, unmapped, rows per book)."""
+    unmapped, rows, started, unchanged, new_games = set(), 0, 0, 0, 0
+    per_book = {b: 0 for b in BOOKS}
     with conn:
         for game in odds_data:
             commence = upsert_game(conn, game, name_map, now, unmapped)
+            tipped = commence <= now
 
             # After tip-off the feed carries live lines. Keep a quote only if the book last
             # updated it before the game started (so a pull a few seconds after tip can still
             # capture the true closing line); live quotes are dropped.
-            odds = {}
-            for prefix, book_key in BOOKS.items():
-                odds.update(extract_book(game.get("bookmakers", []), book_key, prefix,
-                                         game["home_team"], cutoff=commence))
-            if commence <= now and not any(odds.get(c) is not None for c in ODDS_COLUMNS):
+            lines = {}
+            for book in BOOKS:
+                fields, last_update = extract_book(game.get("bookmakers", []), book,
+                                                   game["home_team"], cutoff=commence)
+                lines[book] = (tuple(fields.get(f) for f in ODDS_FIELDS), last_update)
+            if tipped and not any(v is not None for vals, _ in lines.values() for v in vals):
                 started += 1
                 continue
-            values = [odds.get(c) for c in SNAPSHOT_COLUMNS[2:]]
-            prev = latest_odds(conn, game["id"])
-            if commence <= now and prev is not None:
-                # Post-tip pull: dropped (live) markets must not blank the stored pre-game line.
-                values = [v if v is not None else p for v, p in zip(values, prev)]
-            n = len(ODDS_COLUMNS)
-            if prev is not None and tuple(values[:n]) == tuple(prev[:n]):
-                unchanged += 1
-                continue
-            if prev is None:
+
+            seen_before, game_rows = False, 0
+            for book, (values, last_update) in lines.items():
+                prev = latest_book_line(conn, game["id"], book)
+                seen_before = seen_before or prev is not None
+                if tipped and prev is not None:
+                    # Post-tip pull: dropped (live) markets must not blank the stored pre-game line.
+                    values = tuple(v if v is not None else p for v, p in zip(values, prev))
+                if write_book_line(conn, game["id"], book, fmt_ts(now), values, last_update, prev):
+                    game_rows += 1
+                    per_book[book] += 1
+                elif prev is not None:
+                    unchanged += 1
+            rows += game_rows
+            if game_rows and not seen_before:
                 new_games += 1
-            conn.execute(INSERT_SNAPSHOT, (game["id"], fmt_ts(now), *values))
-            snapshots += 1
-    return snapshots, new_games, started, unchanged, unmapped
+    return rows, new_games, started, unchanged, unmapped, per_book
 
 
 def ingest_scores(conn, scores_data, name_map, now):
@@ -242,7 +234,7 @@ def main():
     script = "20_scores_snapshot" if args.mode == "scores" else "20_odds_snapshot"
 
     logger.info(f"Starting {script} for season {SEASON} (mode={args.mode})")
-    conn = connect_collect()
+    conn = connect_collect(logger)
     now = parse_ts(args.now) if args.now else utc_now()
     name_map = load_theodds_name_map()
 
@@ -271,21 +263,27 @@ def main():
             if args.odds_file:
                 odds_data = load_payload(args.odds_file)
             else:
+                # `bookmakers` (not `regions`): up to 10 books bill as one region.
                 odds_data = api.get(f"sports/{SPORT_KEY}/odds", {
-                    "regions": "us",
                     "markets": "spreads,totals",
-                    "bookmakers": ",".join(BOOKS.values()),
+                    "bookmakers": ",".join(BOOKS),
                     "oddsFormat": "american",
                 })
                 logger.info(f"Saved raw odds payload: {save_payload('odds', odds_data, now)}")
+                detail["credits_cost"] = api.last_cost
+                if api.last_cost is not None and int(float(api.last_cost)) > EXPECTED_ODDS_COST:
+                    logger.warning(f"Odds pull cost {api.last_cost} credits (expected {EXPECTED_ODDS_COST})")
 
-            snapshots, new_games, started, unchanged, unm = ingest_odds(conn, odds_data, name_map, now)
+            rows, new_games, started, unchanged, unm, per_book = ingest_odds(conn, odds_data, name_map, now)
             unmapped |= unm
-            logger.info(f"Odds: {len(odds_data)} games in feed, {snapshots} rows written "
-                        f"({new_games} new games, {unchanged} unchanged), {started} already tipped (skipped)")
-            written += snapshots
-            detail.update(games_in_feed=len(odds_data), snapshots=snapshots, new_games=new_games,
-                          unchanged=unchanged, already_tipped=started)
+            books_in_feed = sorted({b["key"] for g in odds_data for b in g.get("bookmakers", [])})
+            logger.info(f"Odds: {len(odds_data)} games in feed, {rows} rows written "
+                        f"({new_games} new games, {unchanged} unchanged book lines), "
+                        f"{started} already tipped (skipped); books in feed: {books_in_feed}")
+            written += rows
+            detail.update(games_in_feed=len(odds_data), rows=rows, rows_per_book=per_book,
+                          new_games=new_games, unchanged=unchanged, already_tipped=started,
+                          books_in_feed=books_in_feed)
 
         # ---- scores ----
         if do_scores:

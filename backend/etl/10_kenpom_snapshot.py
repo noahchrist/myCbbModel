@@ -173,7 +173,7 @@ def main():
     args = parser.parse_args()
 
     logger.info(f"Starting KenPom snapshot for season {SEASON}")
-    conn = connect_collect()
+    conn = connect_collect(logger)
     now = utc_now()
 
     with RunLog(conn, "10_kenpom_snapshot", logger) as run:

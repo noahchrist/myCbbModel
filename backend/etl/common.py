@@ -31,7 +31,16 @@ KENPOM_STATS = [
     "threesRate", "oppThreesPct", "oppThreesRate",
 ]
 
-BOOKS = {"fd": "fanduel", "dk": "draftkings"}
+# The Odds API bookmaker keys we pull. With `bookmakers=`, every group of 10 books bills as one
+# region, so up to 10 books cost the same as 1 (spreads+totals = 2 credits per pull).
+# An 11th book doubles the cost of every pull.
+BOOKS = [
+    "fanduel", "draftkings", "betmgm", "betrivers", "hardrockbet",
+    "betonlineag", "circasports", "lowvig",
+]
+assert len(BOOKS) <= 10, "more than 10 books doubles the odds pull cost"
+
+# Value columns of one book's line (odds_lines has one row per game, book, pull).
 BOOK_FIELDS = [
     ("home_hhPrice", "INTEGER"), ("away_hhPrice", "INTEGER"),
     ("home_spread", "REAL"), ("home_spreadPrice", "INTEGER"),
@@ -39,7 +48,11 @@ BOOK_FIELDS = [
     ("over", "REAL"), ("overPrice", "INTEGER"),
     ("under", "REAL"), ("underPrice", "INTEGER"),
 ]
-ODDS_COLUMNS = [f"{p}_{f}" for p in BOOKS for f, _ in BOOK_FIELDS]
+ODDS_FIELDS = [f for f, _ in BOOK_FIELDS]
+
+# Column prefixes of the old wide odds_snapshots table; also kept as compatibility columns
+# (fd_home_spread, dk_over, ...) on the games_current view.
+LEGACY_PREFIXES = {"fd": "fanduel", "dk": "draftkings"}
 
 
 # ==============================================
@@ -65,19 +78,10 @@ def parse_ts(s):
 # Schema
 # ==============================================
 
-def _schema_sql():
+def _tables_sql():
     stat_cols = ",\n    ".join(f"{s} REAL" for s in KENPOM_STATS)
-    book_cols = ",\n    ".join(
-        f"{p}_{f} {t}" for p in BOOKS for f, t in BOOK_FIELDS
-    )
-    update_cols = ",\n    ".join(f"{p}_last_update TEXT" for p in BOOKS)
-
-    snap_cols = ", ".join(f"o.{c}" for c in ODDS_COLUMNS)
-
-    # One transaction (BEGIN IMMEDIATE waits on busy_timeout): jobs that start in the same
-    # second would otherwise race on DROP VIEW / CREATE VIEW ("table games_current already exists").
+    line_cols = ",\n    ".join(f"{f} {t}" for f, t in BOOK_FIELDS)
     return f"""
-BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS kenpom_raw (
     season INTEGER NOT NULL,
     snapshot_date TEXT NOT NULL,
@@ -119,12 +123,15 @@ CREATE TABLE IF NOT EXISTS games (
 );
 CREATE INDEX IF NOT EXISTS idx_games_date ON games (game_date_et);
 
-CREATE TABLE IF NOT EXISTS odds_snapshots (
+-- One row per game, book and pull; change-only per (game, book). An all-null row means the
+-- book took the game off the board before tip. last_update = the book's own quote time.
+CREATE TABLE IF NOT EXISTS odds_lines (
     game_id TEXT NOT NULL,
+    book TEXT NOT NULL,
     pulled_at TEXT NOT NULL,
-    {book_cols},
-    {update_cols},
-    PRIMARY KEY (game_id, pulled_at)
+    {line_cols},
+    last_update TEXT,
+    PRIMARY KEY (game_id, book, pulled_at)
 );
 
 CREATE TABLE IF NOT EXISTS etl_runs (
@@ -137,41 +144,154 @@ CREATE TABLE IF NOT EXISTS etl_runs (
     detail TEXT,
     error TEXT
 );
+"""
 
--- Latest odds per game, with the column names the app used on games2026.
-DROP VIEW IF EXISTS games_current;
+
+def _views_sql():
+    """One statement per item (run with execute, inside the schema transaction)."""
+    has_line = "(x.home_spread IS NOT NULL OR x.over IS NOT NULL OR x.home_hhPrice IS NOT NULL)"
+    compat = ",\n       ".join(
+        f"MAX(CASE WHEN o.book = '{book}' THEN o.{f} END) AS {p}_{f}"
+        for p, book in LEGACY_PREFIXES.items() for f in ODDS_FIELDS
+    )
+    return [
+        "DROP VIEW IF EXISTS games_current",
+        "DROP VIEW IF EXISTS odds_closing",
+        "DROP VIEW IF EXISTS odds_current",
+        # Latest row per (game, book).
+        """
+CREATE VIEW odds_current AS
+SELECT o.*
+FROM odds_lines o
+WHERE o.pulled_at = (SELECT MAX(x.pulled_at) FROM odds_lines x
+                     WHERE x.game_id = o.game_id AND x.book = o.book)""",
+        # Closing line per (game, book) = the book's latest row that has a line, once the game has
+        # tipped. Stored rows only ever hold pre-game quotes (live quotes are dropped at ingest).
+        f"""
+CREATE VIEW odds_closing AS
+SELECT g.commence_time_utc, o.*
+FROM games g
+JOIN odds_lines o ON o.game_id = g.game_id
+WHERE g.commence_time_utc <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+  AND o.pulled_at = (SELECT MAX(x.pulled_at) FROM odds_lines x
+                     WHERE x.game_id = o.game_id AND x.book = o.book AND {has_line})""",
+        # One row per game: latest consensus across books, plus FanDuel/DraftKings columns under
+        # the old names (fd_home_spread, dk_over, ...) the app used on games2026.
+        f"""
 CREATE VIEW games_current AS
 SELECT g.game_id, g.season, g.commence_time_utc, g.game_date_et AS game_date,
        g.is_completed, g.home_kpid, g.away_kpid, g.home_team, g.away_team,
        g.home_score, g.away_score, g.pt_diff, g.pt_total,
-       o.pulled_at AS load_datetime, {snap_cols}
+       MAX(o.pulled_at) AS load_datetime,
+       COUNT(o.home_spread) AS n_books_spread, AVG(o.home_spread) AS avg_home_spread,
+       COUNT(o.over) AS n_books_total, AVG(o.over) AS avg_total,
+       {compat}
 FROM games g
-LEFT JOIN odds_snapshots o
-  ON o.game_id = g.game_id
- AND o.pulled_at = (SELECT MAX(pulled_at) FROM odds_snapshots WHERE game_id = g.game_id);
-
--- Closing line = the game's latest stored row, once it has tipped. Every stored row holds only
--- quotes the books last updated before tip-off (live in-game quotes are dropped at ingest).
-DROP VIEW IF EXISTS odds_closing;
-CREATE VIEW odds_closing AS
-SELECT g.commence_time_utc, o.*
-FROM games g
-JOIN odds_snapshots o
-  ON o.game_id = g.game_id
- AND o.pulled_at = (SELECT MAX(pulled_at) FROM odds_snapshots WHERE game_id = g.game_id)
-WHERE g.commence_time_utc <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now');
-COMMIT;
-"""
+LEFT JOIN odds_current o ON o.game_id = g.game_id
+GROUP BY g.game_id""",
+    ]
 
 
-def connect_collect():
-    """Open collect.db (creating tables if needed) in WAL mode."""
+# ==============================================
+# Odds lines (shared by ingest and the one-time migration)
+# ==============================================
+
+_LINE_COLS = ["game_id", "book", "pulled_at"] + ODDS_FIELDS + ["last_update"]
+_INSERT_LINE = (
+    f"INSERT OR IGNORE INTO odds_lines ({','.join(_LINE_COLS)}) "
+    f"VALUES ({','.join('?' * len(_LINE_COLS))})"
+)
+
+
+def latest_book_line(conn, game_id, book):
+    """The book's latest stored values for the game (tuple in ODDS_FIELDS order), or None."""
+    return conn.execute(
+        f"SELECT {','.join(ODDS_FIELDS)} FROM odds_lines WHERE game_id = ? AND book = ? "
+        "ORDER BY pulled_at DESC LIMIT 1", (game_id, book)).fetchone()
+
+
+def write_book_line(conn, game_id, book, pulled_at, values, last_update, prev):
+    """Store one book's line if it changed. Returns True if a row was written.
+
+    values / prev: tuples in ODDS_FIELDS order (prev = latest stored, or None).
+    Change-only: nothing is written when values equal prev. A book that has never had a line
+    for the game gets no all-null row; one that had a line and now has none gets a single
+    all-null row (off the board).
+    """
+    values = tuple(values)
+    if prev is None:
+        if all(v is None for v in values):
+            return False
+    elif values == tuple(prev):
+        return False
+    conn.execute(_INSERT_LINE, (game_id, book, pulled_at, *values, last_update))
+    return True
+
+
+def _migrate_wide_odds(conn):
+    """Move the old wide odds_snapshots (fd_* / dk_* columns) into odds_lines, once.
+
+    Runs inside the schema transaction. Afterwards odds_snapshots is renamed to
+    odds_snapshots_legacy (kept, not dropped). Returns rows written, or None if there was
+    nothing to migrate.
+    """
+    if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'odds_snapshots'").fetchone():
+        return None
+    select = ["game_id", "pulled_at"]
+    for p in LEGACY_PREFIXES:
+        select += [f"{p}_{f}" for f in ODDS_FIELDS] + [f"{p}_last_update"]
+    rows = conn.execute(
+        f"SELECT {','.join(select)} FROM odds_snapshots ORDER BY game_id, pulled_at").fetchall()
+
+    n, latest, written = len(ODDS_FIELDS), {}, 0
+    for row in rows:
+        game_id, pulled_at = row[0], row[1]
+        for i, book in enumerate(LEGACY_PREFIXES.values()):
+            chunk = row[2 + i * (n + 1): 2 + (i + 1) * (n + 1)]
+            values, last_update = tuple(chunk[:n]), chunk[n]
+            key = (game_id, book)
+            if key not in latest:
+                latest[key] = latest_book_line(conn, game_id, book)
+            if write_book_line(conn, game_id, book, pulled_at, values, last_update, latest[key]):
+                latest[key] = values
+                written += 1
+
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                    "AND name = 'odds_snapshots_legacy'").fetchone():
+        # A leftover old-code run recreated odds_snapshots after the first migration.
+        conn.execute("INSERT OR IGNORE INTO odds_snapshots_legacy SELECT * FROM odds_snapshots")
+        conn.execute("DROP TABLE odds_snapshots")
+    else:
+        conn.execute("ALTER TABLE odds_snapshots RENAME TO odds_snapshots_legacy")
+    return written
+
+
+def connect_collect(log=None):
+    """Open collect.db in WAL mode, creating tables/views and migrating old data if needed."""
     os.makedirs(os.path.dirname(COLLECT_DB_PATH), exist_ok=True)
     conn = sqlite3.connect(COLLECT_DB_PATH, timeout=30)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=30000")
-    conn.executescript(_schema_sql())
-    conn.commit()
+    # Everything in one BEGIN IMMEDIATE transaction (waits on busy_timeout): jobs that start in
+    # the same second would otherwise race on DROP VIEW / CREATE VIEW and on the migration.
+    # executescript leaves the transaction open; the statements after it run inside it.
+    conn.executescript("BEGIN IMMEDIATE;\n" + _tables_sql())
+    try:
+        # Views first: renaming odds_snapshots would otherwise rewrite the old views.
+        for stmt in _views_sql()[:3]:
+            conn.execute(stmt)
+        migrated = _migrate_wide_odds(conn)
+        for stmt in _views_sql()[3:]:
+            conn.execute(stmt)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        conn.close()
+        raise
+    if migrated is not None and log is not None:
+        log.info(f"Migrated odds_snapshots -> odds_lines: {migrated} rows; "
+                 "old table kept as odds_snapshots_legacy")
     return conn
 
 
