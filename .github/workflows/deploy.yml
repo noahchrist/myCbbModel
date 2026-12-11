@@ -21,6 +21,9 @@ jobs:
       run: |
         ssh -o StrictHostKeyChecking=no ${{ secrets.LIGHTSAIL_USER }}@${{ secrets.LIGHTSAIL_HOST }} << 'EOF'
 
+        # Stop at the first failing step so the Actions run fails instead of reporting success.
+        set -e
+
         cd ~/myCbbModel
 
         # Pull latest repo changes
