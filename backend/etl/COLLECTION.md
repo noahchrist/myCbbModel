@@ -9,16 +9,20 @@ Everything is stored in UTC. `SEASON` is hardcoded in `common.py` (KenPom `y` va
 | `kenpom_raw` | season, snapshot_date, kpid | raw stats; same-day re-run replaces that day |
 | `kenpom_norm` | season, snapshot_date, kpid | z-scores of the above (old ETL's method) |
 | `games` | game_id | identity from odds feed; final score written once |
-| `odds_snapshots` | game_id, pulled_at | append-only, change-only (a row only when a game's lines changed); pre-game lines only. First row ≈ opening line seen, last row before tip ≈ closing line; `*_last_update` is the book's own quote time |
+| `odds_lines` | game_id, book, pulled_at | one row per game + book + pull; append-only, change-only per book (a row only when that book's line changed); pre-game lines only. First row ≈ opening line seen, last row before tip ≈ closing line. An all-null row = the book took the game off the board. `last_update` is the book's own quote time; `book` is the Odds API key |
+| `odds_snapshots_legacy` | game_id, pulled_at | the old wide table (`fd_*`/`dk_*` columns, Nov 1 – Dec 2026), migrated into `odds_lines` automatically on first connect; kept for reference |
 | `etl_runs` | run_id | one row per script run (status, rows, credits left, error) |
 
-Views: `games_current` (latest odds, old `games2026` column names), `odds_closing` (last pre-tip snapshot; accuracy = pull frequency, ~15 min).
+Views: `odds_current` (latest row per game + book), `odds_closing` (per game + book, the latest row with a line, for tipped games; accuracy = pull frequency, ~15 min), `games_current` (one row per game: consensus `avg_home_spread` / `avg_total` / `n_books_*` across books, plus FanDuel/DraftKings columns under the old `games2026` names `fd_*` / `dk_*`).
+
+Books (`BOOKS` in `common.py`): fanduel, draftkings, betmgm, betrivers, hardrockbet, betonlineag, circasports, lowvig.
+FanDuel/DraftKings history starts 2026-11-01; the other six start when the multi-book pull was deployed (Dec 2026).
 
 ## Scripts
 - `10_kenpom_snapshot.py` — 5 KenPom calls (teams + 4 bulk endpoints, 4s apart); a per-team loop trips
   KenPom's rate limit (HTTP 429). Honors `Retry-After` up to 120s, otherwise fails. Writes nothing unless
   >=95% of teams return data. `data_through` records KenPom's "DataThrough" (preseason: "Beginning of season").
-- `20_odds_snapshot.py --mode odds` — spreads+totals (h2h dropped), 2 credits per pull, every 15 min via `run_odds.sh` (own lock; skips if a pull is still running). `--mode scores` — last 3 days of scores, 2 credits, once daily. `--key-env THEODDS_API_KEY_FREE` runs against the free key for tests. The odds job pauses itself when the previous run reported <100 credits left, so scores keep working.
+- `20_odds_snapshot.py --mode odds` — spreads+totals (h2h dropped) for all `BOOKS`, 2 credits per pull (the API bills each group of up to 10 `bookmakers` as one region, so an 11th book doubles the cost; the run warns if a pull costs more than 2), every 15 min via `run_odds.sh` (own lock; skips if a pull is still running). `--mode scores` — last 3 days of scores, 2 credits, once daily. `--key-env THEODDS_API_KEY_FREE` runs against the free key for tests. The odds job pauses itself when the previous run reported <100 credits left, so scores keep working.
 - `run_daily.sh` — KenPom then scores under `flock`; non-zero exit if either failed.
 - `run_odds.sh` — the 15-minute odds job.
 - Credit budget (20K/month plan): odds 96 pulls/day x 2 = ~5,800/month + scores ~60/month.
