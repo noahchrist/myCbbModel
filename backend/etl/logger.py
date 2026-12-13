@@ -4,24 +4,17 @@ import os
 import gzip
 import shutil
 from dotenv import load_dotenv
-import socket
 
 # ==============================
 # Global Settings
 # ==============================
 
-IS_SERVER = socket.gethostname().startswith("ip-")
+# Same layout locally and on the server: <repo>/.env, <repo>/data/, <repo>/logs/ (all gitignored).
+# Every ETL script imports this module first, so this is where .env gets loaded.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+load_dotenv(os.path.join(REPO_ROOT, ".env"))
 
-# Load .env from correct location
-if IS_SERVER:
-    # Load server .env
-    load_dotenv("/home/ubuntu/env/weightroom.env")
-else:
-    # Load local .env (in project root)
-    load_dotenv()
-
-# Absolute path recommended (relative paths break when scripts run via cron/EventBridge)
-LOG_DIR = os.environ.get("ETL_LOG_DIR")
+LOG_DIR = os.environ.get("ETL_LOG_DIR") or os.path.join(REPO_ROOT, "logs")
 os.makedirs(LOG_DIR, exist_ok=True)
 
 

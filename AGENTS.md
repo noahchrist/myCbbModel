@@ -11,7 +11,7 @@ GitHub (main) --Actions deploy--> AWS Lightsail (us-east-2, Ubuntu 22.04, 1 GB R
                                     ├─ nginx :443  weightroom.io / www      -> static React build in /var/www/html
                                     ├─ nginx :443  api.weightroom.io        -> proxy 127.0.0.1:8000
                                     ├─ systemd `weightroom` = uvicorn app.main:app (FastAPI, port 8000, firewalled from internet)
-                                    └─ cron 12:00 UTC run_daily.sh (KenPom + scores); cron */15 run_odds.sh (odds)
+                                    └─ cron 12:05 UTC run_daily.sh (KenPom + scores); cron */15 run_odds.sh (odds)
 Auth: Supabase (JWT verified in backend/app/auth.py). Everything else is SQLite on the server's disk.
 ```
 
@@ -25,28 +25,35 @@ Auth: Supabase (JWT verified in backend/app/auth.py). Everything else is SQLite 
 ```
 ssh -i ~/Documents/keys/LightsailDefaultKey-us-east-2.pem ubuntu@3.129.160.93     # DNS A records point here; unconfirmed whether it's a Lightsail static IP (if not, a stop/start changes it and breaks the deploy secret LIGHTSAIL_HOST)
 ```
-- User `ubuntu` has passwordless sudo. Hostname starts with `ip-` (the ETL logger uses that to detect "running on server").
+- User `ubuntu` has passwordless sudo. Nothing else is deployed on this box (only the weightroom nginx sites and service), but stay inside the weightroom paths anyway.
 - **Do not use VS Code Remote-SSH** — vscode-server exhausted RAM and hung the box (Oct 2026). Plain ssh only.
 - If ssh connects but hangs at "banner exchange", the box is out of memory/CPU: reboot from the Lightsail console.
 - When killing processes by name, `pkill -f <pattern>` also matches your own ssh command line — use `pgrep`/pids.
-- Server Python is **3.10** (venv at `~/myCbbModel/backend/venv`); local is 3.13. Don't use 3.11+ only features. `sqlite3` CLI is installed on both. No `gh` CLI locally.
+- Server Python is **3.10** (venv at `~/myCbbModel/backend/venv`); local is 3.13. Don't use 3.11+ only features. `sqlite3` CLI is installed on both. `gh` CLI is installed locally (logged in as the repo owner). `main` requires an approving code-owner review, so PRs are merged by the user (admin override).
 
-## Where things live (server)
+## Where things live (same layout locally and on the server)
+
+Everything is inside the repo checkout (`<repo>` = `~/myCbbModel` on the server,
+`~/Documents/projects/myCbbModel` locally). `.env`, `data/` and `logs/` are gitignored.
+Code finds them relative to the repo root (`backend/app/paths.py`, `backend/etl/logger.py`); `.env`
+sets `DB_PATH`, `COLLECT_DB_PATH`, `ETL_LOG_DIR` to the same places explicitly.
+**Never run `git clean -x` (or `-X`) in either checkout — it would delete the data, logs and secrets.**
 
 | Path | What |
 |---|---|
-| `~/myCbbModel` | git checkout of `main` (deploy does `git pull`) |
-| `~/env/weightroom.env` | **all secrets** (read by systemd `EnvironmentFile` and by `etl/logger.py` on the server). Inspect names only: `sed 's/=.*/=<redacted>/'` |
-| `~/weightroomData/master.db` | **app database** (SQLite): users, models, predictions, `games2026`, `teamsMaster`, `setTarget2026`, `kenpom2026`, ... |
-| `~/weightroomData/collect.db` | **raw collection database** written by the daily ETL (append-only) |
-| `~/weightroomData/raw/{odds,scores,kenpom}/YYYY-MM/*.json.gz` | full raw API responses, the only copy in that form |
-| `~/weightroomLogs/` | ETL logs (daily-rotated, gzipped, 30 days) + `cron.log` |
+| `<repo>` | git checkout (server: `main`; deploy does `git pull`) |
+| `<repo>/.env` | **all secrets** + path settings (server: also systemd `EnvironmentFile`). Inspect names only: `sed 's/=.*/=<redacted>/'` |
+| `<repo>/data/master.db` | **app database** (SQLite): users, models, predictions, `games2026`, `teamsMaster`, `setTarget2026`, `kenpom2026`, ... |
+| `<repo>/data/collect.db` | **raw collection database** written by the daily ETL (append-only) |
+| `<repo>/data/raw/{odds,scores,kenpom}/YYYY-MM/*.json.gz` | full raw API responses, the only copy in that form |
+| `<repo>/data/modelFits/` | users' fitted models (`modelDetailsMM.modelPath` holds filenames; old rows hold old absolute paths, resolved by filename) |
+| `<repo>/logs/` | ETL logs (daily-rotated, gzipped, 30 days) + `cron.log` |
 | `/var/www/html` | deployed frontend (deploy wipes and recopies it) |
-| `/etc/nginx/sites-enabled/{frontend,weightroom}` | nginx vhosts; TLS by certbot 1.21 (nginx plugin; renewal runs from `certbot.timer` twice daily; `sudo certbot renew --dry-run` passed 2026-11-02; certs expire Dec 14 (api) / Dec 18 (apex+www) 2026 and auto-renew ~30 days before) |
+| `/etc/nginx/sites-enabled/{frontend,weightroom}` | nginx vhosts; TLS by certbot 1.21 (nginx plugin; renewal runs from `certbot.timer` twice daily; `sudo certbot renew --dry-run` passed 2026-11-02; renewed Nov 2026; certs expire Feb 13 (api) / Feb 16 (apex+www) 2027 and auto-renew ~30 days before) |
 | `/etc/systemd/system/weightroom.service` | backend unit |
 
-`.db` files are gitignored; `master.db`/`collect.db`/`raw` are **not** in git — back them up separately (user keeps `master.db` backups; make sure `collect.db` + `raw/` are included).
-The local `backend/data/master.db` is a stale copy (useful for tests, not truth).
+`data/` is **not** in git — back it up separately (user keeps `master.db` backups; make sure `collect.db` + `raw/` are included).
+The server is the source of truth. Local `data/` is a copy: refresh it with `sqlite3 <db> ".backup ..."` on the server + `scp` (never copy a live `.db` file directly).
 
 ## Deploy
 
@@ -57,7 +64,7 @@ Deploy does not touch cron, databases, or env files.
 
 ## Data collection (backend/etl) — see `backend/etl/COLLECTION.md`
 
-- `run_daily.sh` (cron, 12:00 UTC = 6 AM CST / 7 AM CDT; shift to 11:00 for 6 AM CDT) runs, under `flock`, `10_kenpom_snapshot.py` then `20_odds_snapshot.py --mode scores`; `run_odds.sh` (cron every 15 min, own lock) runs `--mode odds` (spreads+totals for 8 books, change-only rows per book -> opening/closing line capture). Exit non-zero if either fails; each logs a row to `etl_runs` in `collect.db`.
+- `run_daily.sh` (cron, 12:05 UTC = 6:05 AM CST / 7:05 AM CDT; shift to 11:05 for 6 AM CDT) runs, under `flock`, `10_kenpom_snapshot.py` then `20_odds_snapshot.py --mode scores`; `run_odds.sh` (cron every 15 min, own lock) runs `--mode odds` (spreads+totals for 8 books, change-only rows per book -> opening/closing line capture). Exit non-zero if either fails; each logs a row to `etl_runs` in `collect.db`.
 - `collect.db`: `kenpom_raw` / `kenpom_norm` (PK season, snapshot_date, kpid; includes `data_through`), `games` (one row/game, score written once), `odds_lines` (one row per game + book + pull, append-only, pre-game lines only; old wide table kept as `odds_snapshots_legacy`), `etl_runs`; views `odds_current`, `odds_closing`, `games_current`.
 - `SEASON` is hardcoded in `etl/common.py` (currently **2027** = the 2026-27 season; it's KenPom's `y` value). Bump once a year.
 - Replay without network: `10_kenpom_snapshot.py --replay FILE`, `20_odds_snapshot.py --odds-file A --scores-file B [--now ISO]`. **Test against a scratch copy** (set `DB_PATH`, `ETL_LOG_DIR`, `COLLECT_DB_PATH` env vars) — never against live `collect.db`.
@@ -80,5 +87,5 @@ API constraints learned the hard way:
 ## Working conventions
 
 - Server writes needing sudo/cron/fstab may be blocked by the agent permission classifier; the user runs those themselves.
-- Never print `.env`/`weightroom.env` values or API keys in output or commits. Local keys live in the gitignored repo-root `.env`.
-- Verify before claiming: check `etl_runs`, `~/weightroomLogs/cron.log`, `systemctl is-active weightroom nginx cron`, and `free -m` (≈400 MB available is normal).
+- Never print `.env` values or API keys in output or commits. Keys live only in the gitignored repo-root `.env` (one per machine).
+- Verify before claiming: check `etl_runs`, `<repo>/logs/cron.log`, `systemctl is-active weightroom nginx cron`, and `free -m` (≈400 MB available is normal).

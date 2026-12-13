@@ -32,7 +32,7 @@ Both scripts exit non-zero on failure. Re-ingest a saved payload without network
 
 ## Cron (server is UTC)
 ```
-# 12:00 UTC = 6:00 AM CST (7:00 AM CDT after Mar 8 2027; use 11:00 for 6 AM CDT)
-0 12 * * * /home/ubuntu/myCbbModel/backend/etl/run_daily.sh >> /home/ubuntu/weightroomLogs/cron.log 2>&1
-*/15 * * * * /home/ubuntu/myCbbModel/backend/etl/run_odds.sh >> /home/ubuntu/weightroomLogs/cron.log 2>&1
+# 12:05 UTC = 6:05 AM CST (7:05 AM CDT after Mar 8 2027; use 11:05 for 6:05 AM CDT)
+5 12 * * * /home/ubuntu/myCbbModel/backend/etl/run_daily.sh >> /home/ubuntu/myCbbModel/logs/cron.log 2>&1
+*/15 * * * * /home/ubuntu/myCbbModel/backend/etl/run_odds.sh >> /home/ubuntu/myCbbModel/logs/cron.log 2>&1
 ```
