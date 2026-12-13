@@ -1,0 +1,23 @@
+# Direct dependencies. Edit this file, then regenerate the lock:
+#   uv pip compile requirements.in --universal --python-version 3.12 -o requirements.txt
+# requirements.txt (the lock) is what the deploy installs.
+
+# Web API
+fastapi==0.117.1
+uvicorn==0.37.0
+pydantic==2.11.9
+python-dotenv==1.2.1
+
+# Auth (Supabase)
+supabase==2.24.0
+
+# Data processing and models
+pandas==2.3.3
+numpy==2.2.6
+scikit-learn==1.7.2
+joblib==1.5.2
+sqlalchemy==2.0.44
+
+# Data sources (legacy scripts)
+kagglehub==0.3.13
+kenpompy==0.5.0
