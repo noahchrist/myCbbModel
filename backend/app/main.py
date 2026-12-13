@@ -1,13 +1,13 @@
 from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from supabase import create_client, Client
-from dotenv import load_dotenv
 import os
 
 import sys
 print("USING PYTHON:", sys.executable)
 
 
+from . import paths  # noqa: F401  (loads <repo>/.env before anything reads the environment)
 from .auth import get_current_user, sync_user_in_local_db, UserCreate
 from .games import get_games_by_date
 from .models import (
@@ -16,7 +16,6 @@ from .models import (
     get_top_picks_performance, get_all_models_performance, get_season_summary, ModelCreate
 )
 
-load_dotenv()
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL") or os.environ.get("VITE_SUPABASE_URL")
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")

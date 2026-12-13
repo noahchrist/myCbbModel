@@ -343,7 +343,9 @@ try:
                 logger.error(f"Model path format incorrect (missing semicolon): {model_path}")
                 continue
                 
-            spread_path, total_path = model_path.split(';')
+            # Files live in <data dir>/modelFits; older rows hold absolute paths, so use the filename.
+            model_dir = os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "modelFits")
+            spread_path, total_path = (os.path.join(model_dir, os.path.basename(p)) for p in model_path.split(';'))
             
             if not os.path.exists(spread_path) or not os.path.exists(total_path):
                 logger.error(f"Model files not found: {spread_path} or {total_path}")

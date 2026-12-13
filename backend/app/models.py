@@ -9,9 +9,7 @@ import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
 import joblib
-from dotenv import load_dotenv
-
-load_dotenv()
+from .paths import DB_PATH, MODEL_DIR, model_file
 
 class ModelCreate(BaseModel):
     modelName: str
@@ -21,7 +19,7 @@ class ModelCreate(BaseModel):
     rejectedNames: list
 
 async def get_model_names():
-    db_path = os.environ.get('DB_PATH') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'master.db'))
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
@@ -32,7 +30,7 @@ async def get_model_names():
     return {"names": names}
 
 async def get_user_models(user_id: str):
-    db_path = os.environ.get('DB_PATH') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'master.db'))
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
@@ -91,7 +89,7 @@ async def create_model(request: ModelCreate, user_id: str):
         print(f"Creating model for user: {user_id}")
         print(f"Request data: {request.dict()}")
         
-        db_path = os.environ.get('DB_PATH') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'master.db'))
+        db_path = DB_PATH
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
         
@@ -143,20 +141,20 @@ async def create_model(request: ModelCreate, user_id: str):
         print("Total model fitted successfully")
         
         # Save models to joblib files
-        model_fits_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'modelFits'))
+        os.makedirs(MODEL_DIR, exist_ok=True)
         spread_filename = f"modelSpread_{model_seed}.joblib"
         total_filename = f"modelTotal_{model_seed}.joblib"
-        spread_path = os.path.join(model_fits_dir, spread_filename)
-        total_path = os.path.join(model_fits_dir, total_filename)
+        spread_path = os.path.join(MODEL_DIR, spread_filename)
+        total_path = os.path.join(MODEL_DIR, total_filename)
         
         joblib.dump(model_spread, spread_path)
         joblib.dump(model_total, total_path)
         print(f"Spread model saved to: {spread_path}")
         print(f"Total model saved to: {total_path}")
         
-        # Insert model details with both paths separated by semicolon
+        # Insert model details with both filenames separated by semicolon (files live in MODEL_DIR)
         print("Inserting model details...")
-        combined_paths = f"{spread_path};{total_path}"
+        combined_paths = f"{spread_filename};{total_filename}"
         cursor.execute(
             """INSERT INTO modelDetailsMM 
                (userId, modelName, dateCreated, modelSeed, bettingStyle, tenDigit, modelPath,
@@ -200,7 +198,7 @@ async def create_model(request: ModelCreate, user_id: str):
         raise HTTPException(status_code=500, detail=f"Error creating model: {str(e)}")
 
 async def get_community_models():
-    db_path = os.environ.get('DB_PATH') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'master.db'))
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
@@ -245,7 +243,7 @@ async def get_community_models():
 
 async def delete_model(model_id: int, user_id: str):
     try:
-        db_path = os.environ.get('DB_PATH') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'master.db'))
+        db_path = DB_PATH
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
         
@@ -262,7 +260,7 @@ async def delete_model(model_id: int, user_id: str):
         if combined_paths:
             if ';' in combined_paths:
                 # New format with both spread and total paths
-                spread_path, total_path = combined_paths.split(';')
+                spread_path, total_path = (model_file(p) for p in combined_paths.split(';'))
                 
                 if spread_path and os.path.exists(spread_path):
                     os.remove(spread_path)
@@ -271,10 +269,10 @@ async def delete_model(model_id: int, user_id: str):
                 if total_path and os.path.exists(total_path):
                     os.remove(total_path)
                     print(f"Deleted total model file: {total_path}")
-            elif os.path.exists(combined_paths):
+            elif os.path.exists(model_file(combined_paths)):
                 # Old single-path format
-                os.remove(combined_paths)
-                print(f"Deleted model file: {combined_paths}")
+                os.remove(model_file(combined_paths))
+                print(f"Deleted model file: {model_file(combined_paths)}")
         
         # Soft delete: clear modelPath but keep model record for historical accuracy
         cursor.execute("UPDATE modelDetailsMM SET modelPath = NULL WHERE id = ? AND userId = ?", (model_id, user_id))
@@ -293,7 +291,7 @@ async def delete_model(model_id: int, user_id: str):
         raise HTTPException(status_code=500, detail=f"Error deleting model: {str(e)}")
 
 async def get_model_history(model_id: int, user_id: str = None):
-    db_path = os.environ.get('DB_PATH')
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
@@ -346,7 +344,7 @@ async def get_model_history(model_id: int, user_id: str = None):
     return {"predictions": predictions}
 
 async def get_todays_top_picks(date: str):
-    db_path = os.environ.get('DB_PATH')
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
@@ -388,7 +386,7 @@ async def get_todays_top_picks(date: str):
 
 
 async def get_model_daily_picks(date: str, model_id: int, user_id: str):
-    db_path = os.environ.get('DB_PATH')
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
@@ -422,7 +420,7 @@ async def get_model_daily_picks(date: str, model_id: int, user_id: str):
     return {"picks": picks}
 
 async def get_top_picks_performance():
-    db_path = os.environ.get('DB_PATH')
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
@@ -454,7 +452,7 @@ async def get_top_picks_performance():
 
 
 async def get_all_models_performance():
-    db_path = os.environ.get('DB_PATH')
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
@@ -486,7 +484,7 @@ async def get_all_models_performance():
 
 
 async def get_season_summary():
-    db_path = os.environ.get('DB_PATH')
+    db_path = DB_PATH
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 

@@ -1,6 +1,10 @@
 # Environment variables
 .env
 
+# Data (databases, raw API payloads, model files) and logs live in the repo but are never committed
+/data/
+/logs/
+
 # Python
 __pycache__/
 *.py[cod]

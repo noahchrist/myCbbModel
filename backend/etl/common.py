@@ -4,7 +4,7 @@ import os
 import sqlite3
 from datetime import datetime, timezone
 
-import logger as _logger  # noqa: F401  (importing it loads the right .env for server/local)
+from logger import REPO_ROOT  # importing logger loads <repo>/.env
 
 # ==============================================
 # Settings
@@ -14,10 +14,8 @@ import logger as _logger  # noqa: F401  (importing it loads the right .env for s
 SEASON = 2027
 
 # master.db is the app's database; we only read teamsMaster from it.
-# Everything we collect goes to collect.db next to it.
-DB_PATH = os.environ.get("DB_PATH")
-if not DB_PATH:
-    raise ValueError("Missing DB_PATH in environment variables or .env file")
+# Everything we collect goes to collect.db next to it (default <repo>/data/).
+DB_PATH = os.environ.get("DB_PATH") or os.path.join(REPO_ROOT, "data", "master.db")
 
 DATA_DIR = os.path.dirname(os.path.abspath(DB_PATH))
 COLLECT_DB_PATH = os.environ.get("COLLECT_DB_PATH") or os.path.join(DATA_DIR, "collect.db")
