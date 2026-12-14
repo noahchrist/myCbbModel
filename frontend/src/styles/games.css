@@ -363,7 +363,7 @@
 .hero-fallback {
   height: 100dvh;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
-  padding-bottom: 24px;
+  padding-top: 24px;
 }

@@ -66,12 +66,12 @@ export const COLORS = {
   turf: "#1F7A4D",
   ink: "#141414",
   bone: "#EBEBEB",
-  text: "#F4F1EA",
+  text: "#FFFFFF",
 };
 
 const PAL: Record<string, string> = {
   K: COLORS.coral, H: COLORS.coral, R: COLORS.coral,
-  G: "#8a8a8a", Y: COLORS.bone, E: COLORS.ink, B: COLORS.ink, D: "#3C3C3C",
+  G: "#8a8a8a", Y: COLORS.bone, E: COLORS.ink, B: COLORS.text, D: "#3C3C3C",  // B = body, white like the text
 };
 
 const FONT: Record<string, string[]> = {
@@ -105,6 +105,7 @@ export interface WeightroomHeroProps {
   buildMs?: number;         // build-in duration
   ready?: boolean;          // optional: hold the last pixels until data has loaded
   children?: ReactNode;     // your nav links, rendered over the canvas
+  navPlacement?: "top" | "bottom";
   className?: string;
 }
 
@@ -114,6 +115,7 @@ export default function WeightroomHero({
   buildMs = 2600,
   ready = true,
   children,
+  navPlacement = "top",
   className,
 }: WeightroomHeroProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -131,8 +133,9 @@ export default function WeightroomHero({
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     cam.position.set(0, 1.5, 54);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x0b3d26, 0.75));
-    const dl = new THREE.DirectionalLight(0xffffff, 0.75);
+    // three r155+ uses physical light units: these intensities render the palette at its true colours
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x0b3d26, 2.2));
+    const dl = new THREE.DirectionalLight(0xffffff, 1.6);
     dl.position.set(10, 20, 25);
     scene.add(dl);
 
@@ -275,7 +278,7 @@ export default function WeightroomHero({
     >
       <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: "100%" }} aria-hidden="true" />
       {children && (
-        <div style={{ position: "absolute", left: 0, right: 0, bottom: 24, display: "flex", justifyContent: "center", gap: 10 }}>
+        <div style={{ position: "absolute", left: 0, right: 0, [navPlacement]: 24, display: "flex", justifyContent: "center", gap: 10 }}>
           {children}
         </div>
       )}
