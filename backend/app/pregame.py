@@ -1,0 +1,483 @@
+"""Games tab: the daily slate and the pregame analysis for one game, read from collect.db.
+
+Times are stored and returned in UTC (`YYYY-MM-DDTHH:MM:SSZ`); the frontend shows them in US Central.
+A slate "day" is a Central-time calendar day.
+
+Definitions used throughout:
+- A book's line for a game = its latest quote (the closing line once the game has tipped).
+- The consensus line = the line most books are on (ties: nearest the median). Line movement shows the mean, as asked for the chart.
+- Spreads are stored from the home team's side (home -7.5 = home favoured by 7.5).
+- "Last 10" = last 10 games with a line and a final score. The feed only has games that books
+  listed, so games against non-D1 teams are missing.
+- KenPom after a game = the next morning's snapshot (snapshot taken the day after `game_date_et`).
+"""
+import sqlite3
+from bisect import bisect_right
+from datetime import date as date_cls, datetime, timedelta, timezone
+from statistics import mean, median
+from zoneinfo import ZoneInfo
+
+from .paths import COLLECT_DB_PATH
+
+CENTRAL = ZoneInfo("America/Chicago")
+TS = "%Y-%m-%dT%H:%M:%SZ"
+N_RECENT = 10
+
+BOOK_NAMES = {
+    "fanduel": "FanDuel", "draftkings": "DraftKings", "betmgm": "BetMGM", "betrivers": "BetRivers",
+    "betonlineag": "BetOnline", "lowvig": "LowVig", "hardrockbet": "Hard Rock", "circasports": "Circa",
+}
+MOVEMENT_BOOKS = ["fanduel", "draftkings"]
+
+# KenPom comparison table: (column, label, group, direction).
+# direction 1 = higher is better, -1 = lower is better, 0 = neither (not shaded).
+# defRebPct is the opponents' offensive rebound % (league average ~32), so lower is better.
+KP_STATS = [
+    ("adjEM", "Adj. efficiency margin", "Efficiency", 1),
+    ("adjOffEff", "Adj. offensive efficiency", "Efficiency", 1),
+    ("adjDefEff", "Adj. defensive efficiency", "Efficiency", -1),
+    ("adjTempo", "Adj. tempo", "Efficiency", 0),
+    ("effFgPct", "Effective FG %", "Offense", 1),
+    ("trnvrPct", "Turnover %", "Offense", -1),
+    ("offRebPct", "Off. rebound %", "Offense", 1),
+    ("ftRate", "FT rate", "Offense", 1),
+    ("threesPct", "3-point %", "Offense", 1),
+    ("defEffFgPct", "Opp. effective FG %", "Defense", -1),
+    ("defRebPct", "Opp. off. rebound %", "Defense", -1),
+    ("defFtRate", "Opp. FT rate", "Defense", -1),
+    ("oppThreesPct", "Opp. 3-point %", "Defense", -1),
+]
+_KP_COLS = sorted({c for c, *_ in KP_STATS} - {"adjEM"} | {"adjOffEff", "adjDefEff"})
+
+
+class NotFound(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- helpers
+
+def _connect():
+    conn = sqlite3.connect(COLLECT_DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA query_only = 1")  # the API never writes collect.db
+    return conn
+
+
+def _parse_ts(s):
+    return datetime.strptime(s, TS).replace(tzinfo=timezone.utc)
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(microsecond=0)
+
+
+def today_central():
+    return datetime.now(CENTRAL).date().isoformat()
+
+
+def central_day_bounds(day):
+    """UTC [start, end) of a Central-time calendar day, as stored-timestamp strings."""
+    d = date_cls.fromisoformat(day)
+    start = datetime(d.year, d.month, d.day, tzinfo=CENTRAL)
+    nxt = d + timedelta(days=1)
+    end = datetime(nxt.year, nxt.month, nxt.day, tzinfo=CENTRAL)  # DST-safe: next local midnight
+    return start.astimezone(timezone.utc).strftime(TS), end.astimezone(timezone.utc).strftime(TS)
+
+
+def _central_date(ts):
+    return _parse_ts(ts).astimezone(CENTRAL).date().isoformat()
+
+
+def _r(x, nd=2):
+    return None if x is None else round(x, nd)
+
+
+# ---------------------------------------------------------------- odds lines
+
+def _drop_sign_flips(rows):
+    """One book's rows in time order. A spread whose sign disagrees with the quotes on both sides
+    of it (seen once from DraftKings: -36.5, +36.5, -36.5) is a feed glitch: replace it with the
+    previous quote."""
+    spreads = [r["home_spread"] for r in rows]
+    for i, r in enumerate(rows):
+        s = r["home_spread"]
+        if s is None or abs(s) < 3:
+            continue
+        prev = next((x for x in reversed(spreads[:i]) if x is not None), None)
+        nxt = next((x for x in spreads[i + 1:] if x is not None), None)
+        neighbours = [x for x in (prev, nxt) if x is not None]
+        if neighbours and all(x * s < 0 and abs(x - s) > 5 for x in neighbours):
+            r["home_spread"] = prev
+    return rows
+
+
+def _load_lines(conn, game_ids):
+    """{game_id: {book: [row, ...] in time order}} for the given games."""
+    game_ids = list(game_ids)
+    if not game_ids:
+        return {}
+    marks = ",".join("?" * len(game_ids))
+    rows = conn.execute(
+        f"""SELECT game_id, book, pulled_at, home_spread, home_spreadPrice, away_spreadPrice,
+                   "over", overPrice, underPrice
+            FROM odds_lines WHERE game_id IN ({marks}) ORDER BY game_id, book, pulled_at""",
+        game_ids,
+    )
+    out = {}
+    for r in rows:
+        out.setdefault(r["game_id"], {}).setdefault(r["book"], []).append(dict(r))
+    for books in out.values():
+        for b in books:
+            _drop_sign_flips(books[b])
+    return out
+
+
+def _last_quote(rows, field):
+    return next((r for r in reversed(rows) if r[field] is not None), None)
+
+
+def _first_quote(rows, field):
+    return next((r for r in rows if r[field] is not None), None)
+
+
+def _common_line(values):
+    """The line most books are on; a tie goes to the value nearest the median. Always a real
+    posted number (a plain median of 4 books can land on -8.75)."""
+    if not values:
+        return None
+    counts = {v: values.count(v) for v in set(values)}
+    top = max(counts.values())
+    mid = median(values)
+    return min((v for v, c in counts.items() if c == top), key=lambda v: (abs(v - mid), v))
+
+
+def _consensus(books):
+    """Consensus of each book's latest spread and total (see _common_line)."""
+    spreads = [q["home_spread"] for q in (_last_quote(rows, "home_spread") for rows in books.values()) if q]
+    totals = [q["over"] for q in (_last_quote(rows, "over") for rows in books.values()) if q]
+    return {
+        "spread": _common_line(spreads),
+        "total": _common_line(totals),
+        "n_books": max(len(spreads), len(totals)),
+    }
+
+
+def _book_table(books):
+    out = []
+    order = list(BOOK_NAMES)
+    for book in sorted(books, key=lambda b: order.index(b) if b in order else 99):
+        rows = books[book]
+        cs, ct = _last_quote(rows, "home_spread"), _last_quote(rows, "over")
+        os_, ot = _first_quote(rows, "home_spread"), _first_quote(rows, "over")
+        out.append({
+            "book": book,
+            "name": BOOK_NAMES.get(book, book),
+            "open_spread": os_ and os_["home_spread"],
+            "spread": cs and cs["home_spread"],
+            "home_spread_price": cs and cs["home_spreadPrice"],
+            "away_spread_price": cs and cs["away_spreadPrice"],
+            "open_total": ot and ot["over"],
+            "total": ct and ct["over"],
+            "over_price": ct and ct["overPrice"],
+            "under_price": ct and ct["underPrice"],
+            "updated": rows[-1]["pulled_at"],
+        })
+    return out
+
+
+def _movement(books, end_ts):
+    """Step series of the home spread and the total: FanDuel, DraftKings, and the mean of every
+    book quoting at that moment. Rows are change-only, so each point holds until the next one.
+    A row with no line means the book took the game off the board."""
+    events = sorted((r["pulled_at"], book, r) for book, rows in books.items() for r in rows)
+    state = {b: {"spread": None, "total": None} for b in books}
+    points = []
+
+    def snap(t):
+        sp = [s["spread"] for s in state.values() if s["spread"] is not None]
+        tt = [s["total"] for s in state.values() if s["total"] is not None]
+        p = {"t": t, "mean_spread": _r(mean(sp)) if sp else None, "mean_total": _r(mean(tt)) if tt else None,
+             "n_books": len(sp)}
+        for b in MOVEMENT_BOOKS:
+            p[f"{b}_spread"] = state.get(b, {}).get("spread")
+            p[f"{b}_total"] = state.get(b, {}).get("total")
+        return p
+
+    i = 0
+    while i < len(events):
+        t = events[i][0]
+        while i < len(events) and events[i][0] == t:
+            _, book, r = events[i]
+            state[book] = {"spread": r["home_spread"], "total": r["over"]}
+            i += 1
+        points.append(snap(t))
+    if points and end_ts > points[-1]["t"]:
+        points.append({**points[-1], "t": end_ts})  # carry the last quote to tip (or now)
+    return points
+
+
+# ---------------------------------------------------------------- KenPom
+
+def _snapshot_dates(conn, season):
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT snapshot_date FROM kenpom_raw WHERE season = ? ORDER BY 1", (season,))]
+
+
+def _snapshot_for_day(snaps, day):
+    """Latest snapshot taken on or before `day` (the morning's numbers); else the earliest one."""
+    i = bisect_right(snaps, day)
+    return snaps[i - 1] if i else (snaps[0] if snaps else None)
+
+
+def _snapshot_after_game(snaps, game_date):
+    """First snapshot taken after the game day: the first numbers that include the game."""
+    i = bisect_right(snaps, game_date)
+    return snaps[i] if i < len(snaps) else None
+
+
+def _kenpom(conn, season, snapshot_date):
+    """{kpid: {team, data_through, stat: value, ...}} for one snapshot, plus adjEM."""
+    cols = ", ".join(_KP_COLS)
+    out = {}
+    for r in conn.execute(
+        f"SELECT kpid, team, data_through, {cols} FROM kenpom_raw WHERE season = ? AND snapshot_date = ?",
+        (season, snapshot_date),
+    ):
+        d = dict(r)
+        if d["adjOffEff"] is not None and d["adjDefEff"] is not None:
+            d["adjEM"] = d["adjOffEff"] - d["adjDefEff"]
+        else:
+            d["adjEM"] = None
+        out[d["kpid"]] = d
+    return out
+
+
+def _rank_pct(values, direction):
+    """{kpid: value} -> {kpid: (rank, percentile)}. Rank 1 = best; percentile 100 = best.
+    Neutral stats (direction 0) rank highest-first."""
+    d = direction or 1
+    vals = sorted((d * v, k) for k, v in values.items() if v is not None)
+    keys = [x for x, _ in vals]
+    n = len(keys)
+    out = {}
+    for x, k in vals:
+        worse = bisect_right(keys, x - 1e-9)
+        better = n - bisect_right(keys, x + 1e-9)
+        out[k] = (better + 1, round(100 * worse / (n - 1), 1) if n > 1 else 50.0)
+    return out
+
+
+def _team_ranks(kp):
+    """kpid -> overall rank by adjusted efficiency margin (KenPom's own ordering)."""
+    return {k: rp[0] for k, rp in _rank_pct({k: t["adjEM"] for k, t in kp.items()}, 1).items()}
+
+
+# ---------------------------------------------------------------- games
+
+def _team_name(kp, kpid, fallback):
+    t = kp.get(kpid) if kpid is not None else None
+    return t["team"] if t and t.get("team") else fallback
+
+
+def _status(g, now_ts):
+    """final | upcoming | live (tipped < 3 h ago) | pending (should be over; scores load daily at
+    12:05 UTC) | unscored (no score 36 h after tip: postponed, or a duplicate listing)."""
+    if g["is_completed"] and g["home_score"] is not None:
+        return "final"
+    if g["commence_time_utc"] > now_ts:
+        return "upcoming"
+    tip = _parse_ts(g["commence_time_utc"])
+    age = _parse_ts(now_ts) - tip
+    return "live" if age < timedelta(hours=3) else "pending" if age < timedelta(hours=36) else "unscored"
+
+
+def _result(g, spread, total):
+    """Home-side result of a final game against a line (spread from the home side)."""
+    if g["home_score"] is None:
+        return None
+    margin = g["home_score"] - g["away_score"]
+    pts = g["home_score"] + g["away_score"]
+    cover = None if spread is None else margin + spread
+    over = None if total is None else pts - total
+    return {
+        "margin": margin,
+        "total": pts,
+        "cover": None if cover is None else ("home" if cover > 0 else "away" if cover < 0 else "push"),
+        "ou": None if over is None else ("over" if over > 0 else "under" if over < 0 else "push"),
+    }
+
+
+def _summary(g, kp, ranks, books, now_ts):
+    cons = _consensus(books)
+    side = lambda s: {
+        "kpid": g[f"{s}_kpid"],
+        "name": _team_name(kp, g[f"{s}_kpid"], g[f"{s}_team"]),
+        "full_name": g[f"{s}_team"],
+        "rank": ranks.get(g[f"{s}_kpid"]),
+        "score": g[f"{s}_score"],
+    }
+    fd = books.get("fanduel", [])
+    fdq = _last_quote(fd, "home_spread")
+    return {
+        "game_id": g["game_id"],
+        "commence_time": g["commence_time_utc"],
+        "status": _status(g, now_ts),
+        "away": side("away"),
+        "home": side("home"),
+        "spread": cons["spread"],
+        "total": cons["total"],
+        "n_books": cons["n_books"],
+        "fanduel_spread": fdq and fdq["home_spread"],
+        "result": _result(g, cons["spread"], cons["total"]),
+    }
+
+
+def get_slate(day):
+    """All games tipping on a Central-time day, in tip order, with the consensus line."""
+    start, end = central_day_bounds(day)
+    now_ts = _utc_now().strftime(TS)
+    with _connect() as conn:
+        games = [dict(r) for r in conn.execute(
+            "SELECT * FROM games WHERE commence_time_utc >= ? AND commence_time_utc < ? "
+            "ORDER BY commence_time_utc, home_team", (start, end))]
+        season = games[0]["season"] if games else conn.execute("SELECT MAX(season) FROM games").fetchone()[0]
+        snaps = _snapshot_dates(conn, season)
+        snap = _snapshot_for_day(snaps, day)
+        kp = _kenpom(conn, season, snap) if snap else {}
+        ranks = _team_ranks(kp)
+        lines = _load_lines(conn, [g["game_id"] for g in games])
+        # Days with games, so the date picker can skip empty days.
+        bounds = conn.execute("SELECT MIN(commence_time_utc), MAX(commence_time_utc) FROM games WHERE season = ?",
+                              (season,)).fetchone()
+    return {
+        "date": day,
+        "today": today_central(),
+        "kenpom_snapshot": snap,
+        "season_first": bounds[0] and _central_date(bounds[0]),
+        "season_last": bounds[1] and _central_date(bounds[1]),
+        "games": [_summary(g, kp, ranks, lines.get(g["game_id"], {}), now_ts) for g in games],
+    }
+
+
+def _team_log(conn, kpid, season, before_ts):
+    """The team's final games this season before `before_ts`, oldest first."""
+    return [dict(r) for r in conn.execute(
+        """SELECT * FROM games
+           WHERE season = ? AND (home_kpid = ? OR away_kpid = ?)
+             AND commence_time_utc < ? AND is_completed = 1 AND home_score IS NOT NULL
+           ORDER BY commence_time_utc""",
+        (season, kpid, kpid, before_ts))]
+
+
+def _log_entry(g, kpid, kp, lines):
+    home = g["home_kpid"] == kpid
+    me, opp = ("home", "away") if home else ("away", "home")
+    pts, opp_pts = g[f"{me}_score"], g[f"{opp}_score"]
+    cons = _consensus(lines.get(g["game_id"], {}))
+    spread = None if cons["spread"] is None else (cons["spread"] if home else -cons["spread"])
+    line_total = cons["total"]
+    margin = pts - opp_pts
+    total = pts + opp_pts
+    cover = None if spread is None else margin + spread
+    over = None if line_total is None else total - line_total
+    return {
+        "game_id": g["game_id"],
+        "commence_time": g["commence_time_utc"],
+        "game_date": g["game_date_et"],
+        "home": home,
+        "opponent": _team_name(kp, g[f"{opp}_kpid"], g[f"{opp}_team"]),
+        "pts": pts,
+        "opp_pts": opp_pts,
+        "margin": margin,
+        "total": total,
+        "spread": spread,            # team's own spread (-12 = 12-point favourite)
+        "line_total": line_total,
+        "cover_margin": _r(cover),
+        "ats": None if cover is None else ("W" if cover > 0 else "L" if cover < 0 else "P"),
+        "total_vs_line": _r(over),
+        "ou": None if over is None else ("O" if over > 0 else "U" if over < 0 else "P"),
+    }
+
+
+def _records(entries):
+    def block(es):
+        ats = [e["ats"] for e in es if e["ats"]]
+        ou = [e["ou"] for e in es if e["ou"]]
+        covers = [e["cover_margin"] for e in es if e["cover_margin"] is not None]
+        overs = [e["total_vs_line"] for e in es if e["total_vs_line"] is not None]
+        return {
+            "games": len(es),
+            "wins": sum(e["margin"] > 0 for e in es),
+            "losses": sum(e["margin"] < 0 for e in es),
+            "ats": {k: ats.count(k) for k in "WLP"},
+            "ou": {k: ou.count(k) for k in "OUP"},
+            "avg_margin": _r(mean(e["margin"] for e in es), 1) if es else None,
+            "avg_cover_margin": _r(mean(covers), 1) if covers else None,
+            "avg_pts": _r(mean(e["pts"] for e in es), 1) if es else None,
+            "avg_opp_pts": _r(mean(e["opp_pts"] for e in es), 1) if es else None,
+            "avg_total": _r(mean(e["total"] for e in es), 1) if es else None,
+            "avg_total_vs_line": _r(mean(overs), 1) if overs else None,
+        }
+    return {"season": block(entries), "last10": block(entries[-N_RECENT:])}
+
+
+def get_pregame(game_id):
+    now = _utc_now()
+    now_ts = now.strftime(TS)
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM games WHERE game_id = ?", (game_id,)).fetchone()
+        if row is None:
+            raise NotFound(game_id)
+        g = dict(row)
+        season, tip = g["season"], g["commence_time_utc"]
+        snaps = _snapshot_dates(conn, season)
+        snap = _snapshot_for_day(snaps, _central_date(tip))
+        kp = _kenpom(conn, season, snap) if snap else {}
+        ranks = _team_ranks(kp)
+
+        logs = {s: _team_log(conn, g[f"{s}_kpid"], season, tip) if g[f"{s}_kpid"] is not None else []
+                for s in ("away", "home")}
+        ids = {game_id} | {x["game_id"] for gs in logs.values() for x in gs}
+        lines = _load_lines(conn, ids)
+
+        # KenPom after each recent game: league percentiles of AdjO / AdjD on that snapshot.
+        recent = {s: logs[s][-N_RECENT:] for s in logs}
+        need = {_snapshot_after_game(snaps, x["game_date_et"]) for gs in recent.values() for x in gs} - {None}
+        trend = {}
+        for sd in need:
+            day = _kenpom(conn, season, sd)
+            trend[sd] = (day, _rank_pct({k: t["adjOffEff"] for k, t in day.items()}, 1),
+                         _rank_pct({k: t["adjDefEff"] for k, t in day.items()}, -1))
+
+    stats = []
+    for col, label, group, direction in KP_STATS:
+        rp = _rank_pct({k: t[col] for k, t in kp.items()}, direction)
+        cell = lambda kpid: None if kpid not in kp or kp[kpid][col] is None else {
+            "value": round(kp[kpid][col], 2), "rank": rp[kpid][0], "pct": rp[kpid][1]}
+        stats.append({"key": col, "label": label, "group": group, "direction": direction,
+                      "away": cell(g["away_kpid"]), "home": cell(g["home_kpid"])})
+
+    teams = {}
+    for s in ("away", "home"):
+        kpid = g[f"{s}_kpid"]
+        entries = [_log_entry(x, kpid, kp, lines) for x in logs[s]]
+        for e in entries[-N_RECENT:]:
+            sd = _snapshot_after_game(snaps, e["game_date"])
+            if sd and sd in trend and kpid in trend[sd][0]:
+                day, o, d = trend[sd]
+                e.update({"kp_snapshot": sd, "adjO": _r(day[kpid]["adjOffEff"], 1), "adjO_pct": o[kpid][1],
+                          "adjO_rank": o[kpid][0], "adjD": _r(day[kpid]["adjDefEff"], 1),
+                          "adjD_pct": d[kpid][1], "adjD_rank": d[kpid][0]})
+        teams[s] = {"recent": entries[-N_RECENT:], "records": _records(entries)}
+
+    books = lines.get(game_id, {})
+    end_ts = min(tip, now_ts)
+    return {
+        "game": _summary(g, kp, ranks, books, now_ts),
+        "kenpom": {"snapshot": snap, "data_through": next(iter(kp.values()))["data_through"] if kp else None,
+                   "n_teams": len(kp), "stats": stats},
+        "teams": teams,
+        "books": _book_table(books),
+        "movement": _movement(books, end_ts),
+        "generated_at": now_ts,
+    }

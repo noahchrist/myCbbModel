@@ -1,0 +1,411 @@
+/* Landing, Games tab and game detail. Colours come from the variables in index.css. */
+
+.muted { color: var(--text-muted); }
+
+/* ---------------------------------------------------------------- landing */
+
+.landing {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 3rem 0 4rem;
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  margin-bottom: 3rem;
+}
+
+.hero-mark {
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 8px;
+}
+
+.hero h1 {
+  font-size: 2.4rem;
+  line-height: 1.15;
+  color: var(--secondary);
+  margin-bottom: 0.75rem;
+}
+
+.hero p {
+  font-size: 1.05rem;
+  color: var(--text-secondary);
+  max-width: 60ch;
+}
+
+.launch-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+
+.launch-card {
+  display: block;
+  padding: 1.75rem;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 5px solid var(--primary);
+  color: var(--text-primary);
+  text-decoration: none;
+  box-shadow: var(--shadow);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.launch-card.launch-models { border-top-color: var(--secondary); }
+
+.launch-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+}
+
+.launch-kicker {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.launch-card h2 {
+  font-size: 1.5rem;
+  margin: 0.25rem 0 0.75rem;
+  color: var(--primary-dark);
+}
+
+.launch-models h2 { color: var(--secondary); }
+
+.launch-card p { color: var(--text-secondary); }
+
+@media (max-width: 768px) {
+  .landing { padding: 1.5rem 0 3rem; }
+  .hero { flex-direction: column; text-align: center; gap: 1rem; }
+  .hero h1 { font-size: 1.8rem; }
+  .launch-grid { grid-template-columns: 1fr; }
+}
+
+/* ---------------------------------------------------------------- shared controls */
+
+.seg {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.seg > button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.seg > button:hover { border-color: var(--secondary); color: var(--secondary); }
+
+.seg > button.on {
+  background: var(--secondary);
+  border-color: var(--secondary);
+  color: #fff;
+}
+
+.seg-note { font-size: 0.8rem; color: var(--text-muted); }
+
+.btn.icon { padding: 0.5rem 0.8rem; font-size: 1rem; }
+
+/* ---------------------------------------------------------------- games list */
+
+.games-page { padding-top: 1.5rem; }
+
+.games-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.day-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.day-title { min-width: 15rem; text-align: center; }
+.day-title h1 { font-size: 1.35rem; color: var(--secondary); line-height: 1.2; }
+.day-title .muted { font-size: 0.8rem; }
+
+.games-head, .gr-main {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.1fr) 1.5rem;
+  gap: 1rem;
+  align-items: center;
+}
+
+.games-head {
+  padding: 0 1rem 0.4rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.games-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.game-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+
+.game-row:hover { border-color: #CFC5B5; }
+
+.game-row.open {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-lg);
+}
+
+.gr-main {
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game-row.open .gr-main { background: var(--primary-tint); }
+
+.gr-time { font-weight: 700; color: var(--text-secondary); }
+
+.gr-teams { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+
+.gr-team {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.gr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-team.won .gr-name, .gr-team.won .gr-score { font-weight: 700; color: var(--secondary); }
+.gr-at { color: var(--text-muted); margin-right: -0.25rem; }
+.gr-score { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+.rank {
+  display: inline-block;
+  min-width: 2.1rem;
+  text-align: center;
+  font-size: 0.72rem;
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.rank.top { background: var(--secondary); color: #fff; }
+
+.gr-line { display: flex; flex-direction: column; gap: 0.15rem; font-variant-numeric: tabular-nums; }
+.gr-spread { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gr-total { color: var(--text-secondary); font-size: 0.9rem; }
+
+.gr-status { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; }
+.gr-label { color: var(--text-secondary); }
+.gr-label.live { color: var(--primary-dark); font-weight: 700; }
+.gr-status.final .gr-label { font-weight: 700; color: var(--text-primary); }
+.gr-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+
+.badge {
+  font-size: 0.72rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.gr-chevron { color: var(--text-muted); text-align: right; }
+
+@media (max-width: 768px) {
+  .games-head { display: none; }
+  .gr-main {
+    grid-template-columns: 4.2rem minmax(0, 1fr) auto;
+    grid-template-areas: "time teams chev" "time line chev" "time status chev";
+    row-gap: 0.4rem;
+  }
+  .gr-time { grid-area: time; align-self: start; font-size: 0.85rem; }
+  .gr-teams { grid-area: teams; }
+  .gr-line { grid-area: line; flex-direction: row; gap: 0.75rem; }
+  .gr-status { grid-area: status; }
+  .gr-chevron { grid-area: chev; }
+  .day-title { min-width: 0; flex: 1; }
+  .day-title h1 { font-size: 1.05rem; }
+}
+
+/* ---------------------------------------------------------------- game detail */
+
+.gd {
+  border-top: 1px solid var(--border);
+  padding: 0.5rem 1.25rem 1.5rem;
+  cursor: default;
+}
+
+.gd-msg { padding: 1.5rem; color: var(--text-secondary); }
+
+.gd-section { padding-top: 1.25rem; }
+.gd-section + .gd-section { border-top: 1px dashed var(--border); margin-top: 1.25rem; }
+
+.gd-section h3 {
+  font-size: 1.05rem;
+  color: var(--secondary);
+  margin-bottom: 0.25rem;
+}
+
+.gd-note { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.75rem; max-width: 90ch; }
+
+.gd-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem 2rem;
+}
+
+@media (max-width: 900px) {
+  .gd-two { grid-template-columns: 1fr; }
+  .gd { padding: 0.5rem 0.75rem 1.25rem; }
+}
+
+.gd-team-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+.chart-empty {
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  background: var(--background);
+  border-radius: 8px;
+}
+
+.chart-tip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  max-width: 300px;
+}
+
+.recharts-legend-item-text { color: var(--text-secondary) !important; }
+
+/* ---------------------------------------------------------------- tables */
+
+.table-wrap { overflow-x: auto; }
+
+.cmp-table, .books-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cmp-table th, .cmp-table td, .books-table th, .books-table td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--chart-grid);
+}
+
+.cmp-table thead th { font-size: 0.85rem; border-bottom: 2px solid var(--border); }
+.cmp-table .team-col { text-align: center; }
+.cmp-table .team-col.away { box-shadow: inset 0 -3px 0 var(--team-away); }
+.cmp-table .team-col.home { box-shadow: inset 0 -3px 0 var(--team-home); }
+.cmp-table tr.sub th { font-weight: 400; color: var(--text-muted); font-size: 0.75rem; text-align: center; }
+
+.cmp-table .stat-name {
+  font-weight: 400;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.cmp-table .stat-name.left { text-align: left; }
+.cmp-table .stat-name .muted { font-size: 0.7rem; }
+
+.cmp-table td { text-align: center; white-space: nowrap; }
+
+.kp-cell { width: 28%; }
+.kp-val { font-weight: 700; }
+.kp-rank { margin-left: 0.4rem; font-size: 0.72rem; color: var(--text-secondary); }
+
+.group-row td {
+  text-align: left !important;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding-top: 0.7rem !important;
+  border-bottom: none !important;
+}
+
+.table-note { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem; }
+
+.books-table { margin-top: 0.75rem; }
+.books-table thead th { text-align: left; font-weight: 400; color: var(--text-secondary); font-size: 0.78rem; line-height: 1.3; }
+.books-table tbody th { text-align: left; font-weight: 700; }
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin: 0.25rem 0 0.25rem;
+}
+
+.cl-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+.cl-mark { display: inline-block; }
+.cl-box { width: 11px; height: 11px; border-radius: 2px; }
+.cl-dot { width: 9px; height: 9px; border-radius: 50%; }
+.cl-line, .cl-dash { width: 16px; height: 0; border-top: 2px solid; }
+.cl-dash { border-top-style: dashed; }
+
+.cmp-table .stat-name .lower { color: var(--text-muted); }
+
+/* Let charts shrink inside grid/flex cells instead of widening the page. */
+.gd, .gd-section, .gd-two > div, .games-list, .game-row { min-width: 0; }
+.games-page { overflow-x: hidden; }
+
+@media (max-width: 768px) {
+  .games-toolbar { flex-direction: column; align-items: stretch; }
+  .day-nav { flex-wrap: wrap; }
+  .hide-sm { display: none; }
+  .gd-section .seg-note { flex-basis: 100%; }
+}

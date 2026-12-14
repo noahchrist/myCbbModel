@@ -66,7 +66,7 @@ const ModelHistoryPage = ({ user, model, onBack, onDelete }: ModelHistoryProps) 
       style: {
         backgroundColor: 'white',
         color: 'black',
-        border: '2px solid #00ff00',
+        border: '2px solid var(--primary)',
         borderRadius: '8px',
         fontFamily: 'inherit'
       }

@@ -1,22 +1,19 @@
-import { useState, useEffect, ReactNode } from 'react';
+import { useState, useEffect } from 'react';
+import { NavLink, Link, Outlet, useNavigate } from 'react-router-dom';
 import { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-
-type TabType = 'home' | 'models' | 'community' | 'account';
+import { API_URL } from '../lib/api';
 
 interface LayoutProps {
-  children: ReactNode;
-  activeTab: TabType;
-  setActiveTab: (tab: TabType) => void;
   user: User | null;
   setUser: (user: User | null) => void;
 }
 
-const Layout = ({ children, activeTab, setActiveTab, user, setUser }: LayoutProps) => {
+const Layout = ({ user, setUser }: LayoutProps) => {
+  const navigate = useNavigate();
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
   const [loginForm, setLoginForm] = useState({ email: '', password: '', displayName: '' });
@@ -81,7 +78,7 @@ const Layout = ({ children, activeTab, setActiveTab, user, setUser }: LayoutProp
       } else {
         const user = await signIn(loginForm.email, loginForm.password);
         setUser(user);
-        setActiveTab('models');
+        navigate('/models/mine');
         handleCloseModal();
         
         // Sync user to local database after successful login
@@ -108,17 +105,6 @@ const Layout = ({ children, activeTab, setActiveTab, user, setUser }: LayoutProp
     setLoginForm({ ...loginForm, [e.target.name]: e.target.value });
   };
 
-  const handleLogout = async () => {
-    setUser(null);
-    await supabase.auth.signOut();
-    setActiveTab('community');
-  };
-
-  const handleNavClick = (tab: TabType) => {
-    setActiveTab(tab);
-    setMobileMenuOpen(false);
-  };
-
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Element;
@@ -136,84 +122,50 @@ const Layout = ({ children, activeTab, setActiveTab, user, setUser }: LayoutProp
     };
   }, [mobileMenuOpen]);
 
+  const navClass = ({ isActive }: { isActive: boolean }) => `nav-link ${isActive ? 'active' : ''}`;
+  const closeMenu = () => setMobileMenuOpen(false);
+
   return (
     <div className="app">
       <header className="header">
         <div className="header-content">
-          <h1 className="logo">🏋️ weightroom.io</h1>
-          <button 
-            className="mobile-menu-btn"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          >
-            ☰
-          </button>
-          {!user && (
-            <button onClick={handleLoginClick} className="btn btn-primary">Login</button>
-          )}
+          <Link to="/" className="logo" onClick={closeMenu}>
+            <img src="/logo.png" alt="" width={36} height={36} />
+            weightroom
+          </Link>
+          <nav className="nav" aria-label="Main">
+            <NavLink to="/games" className={navClass}>Games</NavLink>
+            <NavLink to="/models" className={navClass}>Models</NavLink>
+          </nav>
+          <div className="header-right">
+            {user ? (
+              <NavLink to="/models/account" className={navClass}>Account</NavLink>
+            ) : (
+              <button onClick={handleLoginClick} className="btn btn-primary">Login</button>
+            )}
+            <button
+              className="mobile-menu-btn"
+              aria-label="Menu"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            >
+              ☰
+            </button>
+          </div>
         </div>
       </header>
 
-      <nav className="nav">
-        <div className="nav-content">
-          <button
-            className={`nav-btn ${activeTab === 'models' ? 'active' : ''}`}
-            onClick={() => handleNavClick('models')}
-          >
-            My Models
-          </button>
-          <button 
-            className={`nav-btn ${activeTab === 'community' ? 'active' : ''}`}
-            onClick={() => handleNavClick('community')}
-          >
-            Community
-          </button>
-          {user && (
-            <button 
-              className={`nav-btn ${activeTab === 'account' ? 'active' : ''}`}
-              onClick={() => handleNavClick('account')}
-            >
-              Account
-            </button>
-          )}
-        </div>
-      </nav>
-
-      <nav className={`nav-mobile ${mobileMenuOpen ? 'open' : ''}`}>
-        <button
-          className={`nav-btn ${activeTab === 'models' ? 'active' : ''}`}
-          onClick={() => handleNavClick('models')}
-        >
-          My Models
-        </button>
-        <button 
-          className={`nav-btn ${activeTab === 'community' ? 'active' : ''}`}
-          onClick={() => handleNavClick('community')}
-        >
-          Community
-        </button>
-        {user && (
-          <button 
-            className={`nav-btn ${activeTab === 'account' ? 'active' : ''}`}
-            onClick={() => handleNavClick('account')}
-          >
-            Account
-          </button>
-        )}
-        {!user && (
-          <button 
-            className="nav-btn"
-            onClick={() => {
-              handleLoginClick();
-              setMobileMenuOpen(false);
-            }}
-          >
-            Login
-          </button>
+      <nav className={`nav-mobile ${mobileMenuOpen ? 'open' : ''}`} aria-label="Main (mobile)">
+        <NavLink to="/games" className={navClass} onClick={closeMenu}>Games</NavLink>
+        <NavLink to="/models" className={navClass} onClick={closeMenu}>Models</NavLink>
+        {user ? (
+          <NavLink to="/models/account" className={navClass} onClick={closeMenu}>Account</NavLink>
+        ) : (
+          <button className="nav-link" onClick={() => { handleLoginClick(); closeMenu(); }}>Login</button>
         )}
       </nav>
 
       <main className="main">
-        {children}
+        <Outlet />
       </main>
 
       {showLoginModal && (

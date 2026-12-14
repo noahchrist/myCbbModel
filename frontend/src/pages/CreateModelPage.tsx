@@ -48,7 +48,7 @@ const CreateModelPage = ({ user, onBack, onModelCreated }: CreateModelPageProps)
       style: {
         backgroundColor: 'white',
         color: 'black',
-        border: '2px solid #00ff00',
+        border: '2px solid var(--primary)',
         borderRadius: '8px',
         fontFamily: 'inherit'
       }
@@ -142,7 +142,7 @@ const CreateModelPage = ({ user, onBack, onModelCreated }: CreateModelPageProps)
       <div className="page-content">
         <div className="create-model-grid">
           <div className="sliders-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '2px solid #4a7c59', paddingBottom: '0.5rem', marginBottom: '1rem', position: 'relative' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '2px solid var(--secondary)', paddingBottom: '0.5rem', marginBottom: '1rem', position: 'relative' }}>
               <h2 style={{ margin: 0 }}>Feature Configuration</h2>
               <span 
                 className="tooltip-trigger"
@@ -204,7 +204,7 @@ const CreateModelPage = ({ user, onBack, onModelCreated }: CreateModelPageProps)
           <div className="model-options-card">
             
             <div className="form-section">
-              <h3 style={{ borderBottom: '2px solid #4a7c59', paddingBottom: '0.5rem' }}>Model Name</h3>
+              <h3 style={{ borderBottom: '2px solid var(--secondary)', paddingBottom: '0.5rem' }}>Model Name</h3>
               {modelNames.map((name, index) => (
                 <label key={index} className="radio-option">
                   <input
@@ -220,7 +220,7 @@ const CreateModelPage = ({ user, onBack, onModelCreated }: CreateModelPageProps)
             </div>
             
             <div className="form-section">
-              <h3 style={{ borderBottom: '2px solid #4a7c59', paddingBottom: '0.5rem' }}>Betting Style</h3>
+              <h3 style={{ borderBottom: '2px solid var(--secondary)', paddingBottom: '0.5rem' }}>Betting Style</h3>
               {['Aggressive', 'Moderate', 'Reserved'].map(style => (
                 <label key={style} className="radio-option">
                   <input
@@ -252,7 +252,7 @@ const CreateModelPage = ({ user, onBack, onModelCreated }: CreateModelPageProps)
             <div style={{ marginBottom: '1rem' }}>Creating Model...</div>
             <div style={{ 
               border: '4px solid #f3f3f3',
-              borderTop: '4px solid #00ff00',
+              borderTop: '4px solid var(--primary)',
               borderRadius: '50%',
               width: '40px',
               height: '40px',

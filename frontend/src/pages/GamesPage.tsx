@@ -1,180 +1,161 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import type { Slate, GameSummary } from '../lib/api';
+import { getJSON, fmtSpread } from '../lib/api';
+import { todayCentral, addDays, formatDayLong, formatTime, zoneLabel } from '../lib/time';
+import GameDetail from '../components/games/GameDetail';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const TOP_N = 50;
 
-interface Game {
-  home_team: string;
-  away_team: string;
-  commence_time: string;
-  home_score: number | null;
-  away_score: number | null;
-  pt_diff: number | null;
-  pt_total: number | null;
-  fd_home_hhPrice: number;
-  fd_away_hhPrice: number;
-  fd_home_spread: number;
-  fd_away_spread: number;
-  fd_home_spreadPrice: number;
-  fd_away_spreadPrice: number;
-  fd_over: number;
-  fd_under: number;
-  fd_overPrice: number;
-  fd_underPrice: number;
-}
+const relDay = (day: string, today: string) =>
+  day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : day === addDays(today, -1) ? 'Yesterday' : '';
+
+const isTop = (g: GameSummary) =>
+  (g.away.rank !== null && g.away.rank <= TOP_N) || (g.home.rank !== null && g.home.rank <= TOP_N);
+
+/** "Duke -7.5" from the consensus home spread. */
+const spreadLabel = (g: GameSummary) => {
+  if (g.spread === null) return '–';
+  if (g.spread === 0) return 'PK';
+  const fav = g.spread < 0 ? g.home.name : g.away.name;
+  return `${fav} ${fmtSpread(-Math.abs(g.spread))}`;
+};
+
+const Rank = ({ rank }: { rank: number | null }) =>
+  rank === null ? null : <span className={`rank ${rank <= TOP_N ? 'top' : ''}`}>{rank}</span>;
+
+const StatusCell = ({ g }: { g: GameSummary }) => {
+  if (g.status === 'final' && g.result) {
+    const coverName = g.result.cover === 'home' ? g.home.name : g.result.cover === 'away' ? g.away.name : null;
+    return (
+      <div className="gr-status final">
+        <span className="gr-label">Final</span>
+        <span className="gr-badges">
+          {g.result.cover && <span className="badge">{coverName ? `${coverName} covered` : 'Push (ATS)'}</span>}
+          {g.result.ou && <span className="badge">{g.result.ou === 'push' ? 'Push (total)' : g.result.ou === 'over' ? 'Over' : 'Under'}</span>}
+        </span>
+      </div>
+    );
+  }
+  if (g.status === 'live') return <div className="gr-status"><span className="gr-label live">In progress</span></div>;
+  if (g.status === 'pending') return <div className="gr-status"><span className="gr-label">Score pending</span></div>;
+  if (g.status === 'unscored') return <div className="gr-status"><span className="gr-label">No score recorded</span></div>;
+  return <div className="gr-status"><span className="gr-label">Upcoming</span></div>;
+};
+
+const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggle: () => void }) => {
+  const final = g.status === 'final';
+  const awayWon = final && g.away.score! > g.home.score!;
+  const homeWon = final && g.home.score! > g.away.score!;
+  return (
+    <li className={`game-row ${open ? 'open' : ''}`}>
+      <button className="gr-main" onClick={onToggle} aria-expanded={open}>
+        <span className="gr-time">{formatTime(g.commence_time)}</span>
+        <span className="gr-teams">
+          <span className={`gr-team ${awayWon ? 'won' : ''}`}>
+            <Rank rank={g.away.rank} /><span className="gr-name">{g.away.name}</span>
+            {final && <span className="gr-score">{g.away.score}</span>}
+          </span>
+          <span className={`gr-team ${homeWon ? 'won' : ''}`}>
+            <Rank rank={g.home.rank} /><span className="gr-at">@</span><span className="gr-name">{g.home.name}</span>
+            {final && <span className="gr-score">{g.home.score}</span>}
+          </span>
+        </span>
+        <span className="gr-line">
+          <span className="gr-spread">{spreadLabel(g)}</span>
+          <span className="gr-total">{g.total === null ? '' : `O/U ${g.total}`}</span>
+        </span>
+        <StatusCell g={g} />
+        <span className="gr-chevron" aria-hidden>{open ? '▴' : '▾'}</span>
+      </button>
+      {open && <GameDetail game={g} />}
+    </li>
+  );
+};
 
 const GamesPage = () => {
-  const [currentDate, setCurrentDate] = useState(() => {
-    const now = new Date();
-    const estDate = new Date(now.toLocaleString("en-US", {timeZone: "America/New_York"}));
-    const year = estDate.getFullYear();
-    const month = String(estDate.getMonth() + 1).padStart(2, '0');
-    const day = String(estDate.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  });
-  const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { date } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const today = todayCentral();
+  const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
+  const openId = params.get('game');
+  const topOnly = params.get('filter') === 'top50';
 
-  const fetchGames = async (date: string) => {
-    setLoading(true);
-    try {
-      const response = await fetch(`${API_URL}/games/${date}`);
-      const data = await response.json();
-      setGames(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error('Error fetching games:', error);
-      setGames([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const changeDate = (days: number) => {
-    const newDate = new Date(currentDate);
-    newDate.setDate(newDate.getDate() + days);
-    const dateString = newDate.toISOString().split('T')[0];
-    setCurrentDate(dateString);
-  };
-
-  const formatTime = (timeString: string | null) => {
-    if (!timeString) return 'TBD';
-    const date = new Date(timeString);
-    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  };
-
-  const formatOdds = (odds: number | null) => {
-    if (!odds) return 'N/A';
-    return odds > 0 ? `+${odds}` : `${odds}`;
-  };
-
-  const isGameCompleted = (game: Game) => {
-    return game.pt_diff !== null && game.pt_total !== null;
-  };
-
-  const getBettingResults = (game: Game) => {
-    if (!isGameCompleted(game)) return {};
-    
-    const homeWon = game.pt_diff! > 0;
-    const homeSpread = game.fd_home_spread || 0;
-    
-    // Spread logic: Add the spread to actual result
-    // Home favored by 7 (spread = -7), wins by 10: 10 + (-7) = +3 > 0 ✅ home covers
-    // Home favored by 7 (spread = -7), wins by 5: 5 + (-7) = -2 < 0 ❌ away covers  
-    // Home underdog by 3 (spread = +3), loses by 1: -1 + 3 = +2 > 0 ✅ home covers
-    const spreadResult = game.pt_diff! + homeSpread;
-    
-    return {
-      moneyline: { homeWins: homeWon, awayWins: !homeWon },
-      spread: {
-        homeWins: spreadResult > 0,
-        awayWins: spreadResult < 0
-      },
-      total: {
-        overWins: game.pt_total! > (game.fd_over || 0),
-        underWins: game.pt_total! < (game.fd_under || 0)
-      }
-    };
-  };
+  const [slate, setSlate] = useState<Slate | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchGames(currentDate);
-  }, [currentDate]);
+    const ctl = new AbortController();
+    setSlate(null);
+    setError(null);
+    getJSON<Slate>(`/slate/${day}`, ctl.signal)
+      .then(setSlate)
+      .catch(e => { if (e.name !== 'AbortError') setError(String(e.message || e)); });
+    return () => ctl.abort();
+  }, [day]);
+
+  const games = useMemo(
+    () => (slate ? (topOnly ? slate.games.filter(isTop) : slate.games) : []),
+    [slate, topOnly],
+  );
+
+  const go = (d: string) => {
+    const keep = topOnly ? '?filter=top50' : '';
+    navigate(d === today ? `/games${keep}` : `/games/${d}${keep}`);
+  };
+
+  const setParam = (k: string, v: string | null) => {
+    const p = new URLSearchParams(params);
+    if (v === null) p.delete(k); else p.set(k, v);
+    setParams(p, { replace: true });
+  };
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h2>Games</h2>
-        <div className="date-nav">
-          <button onClick={() => changeDate(-1)} className="btn btn-outline">←</button>
-          <h2 className="date-title">
-            {new Date(currentDate + 'T00:00:00').toLocaleDateString('en-US', { 
-              weekday: 'long', 
-              month: 'long', 
-              day: 'numeric' 
-            })}
-          </h2>
-          <button onClick={() => changeDate(1)} className="btn btn-outline">→</button>
+    <div className="page games-page">
+      <div className="games-toolbar">
+        <div className="day-nav">
+          <button className="btn btn-outline icon" onClick={() => go(addDays(day, -1))} aria-label="Previous day">←</button>
+          <div className="day-title">
+            <h1>{formatDayLong(day)}</h1>
+            <span className="muted">
+              {[relDay(day, today), `times in ${zoneLabel()}`].filter(Boolean).join(' · ')}
+            </span>
+          </div>
+          <button className="btn btn-outline icon" onClick={() => go(addDays(day, 1))} aria-label="Next day">→</button>
+          {day !== today && <button className="btn btn-outline" onClick={() => go(today)}>Today</button>}
+        </div>
+        <div className="seg" role="group" aria-label="Which games">
+          <button className={!topOnly ? 'on' : ''} onClick={() => setParam('filter', null)}>
+            All games{slate ? ` (${slate.games.length})` : ''}
+          </button>
+          <button className={topOnly ? 'on' : ''} onClick={() => setParam('filter', 'top50')}>
+            KenPom top {TOP_N}{slate ? ` (${slate.games.filter(isTop).length})` : ''}
+          </button>
         </div>
       </div>
-      
-      <div className="page-content">
-        {loading ? (
-          <div className="loading">Loading games...</div>
-        ) : games.length === 0 ? (
-          <div className="empty-state">No games scheduled for this date</div>
-        ) : (
-          <div className="games-by-time">
-            {Object.entries(
-              games.reduce((acc, game) => {
-                const time = formatTime(game.commence_time);
-                if (!acc[time]) acc[time] = [];
-                acc[time].push(game);
-                return acc;
-              }, {} as Record<string, Game[]>)
-            ).map(([time, timeGames]) => (
-              <div key={time} className="time-group">
-                <div className="time-header">{time}</div>
-                <div className="games-row">
-                  {timeGames.map((game, index) => (
-                    <div key={index} className="game-card">
-                <div className="game-odds">
-                  <div className={`odds-team-label ${isGameCompleted(game) && getBettingResults(game).moneyline?.awayWins ? 'winner' : ''}`}>
-                    {game.away_team} {game.away_score !== null ? `(${game.away_score})` : ''}
-                  </div>
-                  <div className={`odds-cell ${isGameCompleted(game) && getBettingResults(game).moneyline?.awayWins ? 'winning-bet' : ''}`}>
-                    {formatOdds(game.fd_away_hhPrice)}
-                  </div>
-                  <div className={`odds-cell ${isGameCompleted(game) && getBettingResults(game).spread?.awayWins ? 'winning-bet' : ''}`}>
-                    {game.fd_away_spread ? `${game.fd_away_spread > 0 ? '+' : ''}${game.fd_away_spread}` : 'N/A'}
-                    <br/><small>({formatOdds(game.fd_away_spreadPrice)})</small>
-                  </div>
-                  <div className={`odds-cell ${isGameCompleted(game) && getBettingResults(game).total?.overWins ? 'winning-bet' : ''}`}>
-                    O{game.fd_over || 'N/A'}
-                    <br/><small>({formatOdds(game.fd_overPrice)})</small>
-                  </div>
-                  
-                  <div className={`odds-team-label ${isGameCompleted(game) && getBettingResults(game).moneyline?.homeWins ? 'winner' : ''}`}>
-                    {game.home_team} {game.home_score !== null ? `(${game.home_score})` : ''}
-                  </div>
-                  <div className={`odds-cell ${isGameCompleted(game) && getBettingResults(game).moneyline?.homeWins ? 'winning-bet' : ''}`}>
-                    {formatOdds(game.fd_home_hhPrice)}
-                  </div>
-                  <div className={`odds-cell ${isGameCompleted(game) && getBettingResults(game).spread?.homeWins ? 'winning-bet' : ''}`}>
-                    {game.fd_home_spread ? `${game.fd_home_spread > 0 ? '+' : ''}${game.fd_home_spread}` : 'N/A'}
-                    <br/><small>({formatOdds(game.fd_home_spreadPrice)})</small>
-                  </div>
-                  <div className={`odds-cell ${isGameCompleted(game) && getBettingResults(game).total?.underWins ? 'winning-bet' : ''}`}>
-                    U{game.fd_under || 'N/A'}
-                    <br/><small>({formatOdds(game.fd_underPrice)})</small>
-                  </div>
-                </div>
-              </div>
-                  ))}
-                </div>
-              </div>
-            ))}
+
+      {error && <div className="empty-state">Could not load games ({error}).</div>}
+      {!error && !slate && <div className="loading">Loading games…</div>}
+      {slate && games.length === 0 && (
+        <div className="empty-state">
+          {slate.games.length ? `No top-${TOP_N} teams play on this day.` : 'No games with lines on this day.'}
+        </div>
+      )}
+      {games.length > 0 && (
+        <>
+          <div className="games-head" aria-hidden>
+            <span>Tip</span><span>Matchup <span className="muted">(KenPom rank)</span></span>
+            <span>Line <span className="muted">(consensus)</span></span><span>Status</span><span />
           </div>
-        )}
-      </div>
+          <ul className="games-list">
+            {games.map(g => (
+              <GameRow key={g.game_id} g={g} open={openId === g.game_id}
+                onToggle={() => setParam('game', openId === g.game_id ? null : g.game_id)} />
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 };

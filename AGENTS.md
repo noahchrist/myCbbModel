@@ -16,7 +16,11 @@ Auth: Supabase (JWT verified in backend/app/auth.py). Everything else is SQLite 
 ```
 
 - `frontend/` React 19 + Vite + TS (`npm run build` -> `dist/`). API base from `VITE_API_URL` (`frontend/.env.production`, tracked, non-secret).
+  Routes (react-router): `/` landing, `/games[/:date]` (Games tab; `?game=<id>` = expanded game, `?filter=top50`), `/models/{mine,community,account}` (Models tab), `/auth/verified`.
+  Theme in `frontend/src/index.css` `:root` (primary `#D85A30`, secondary `#005030`; chart series colours in `components/games/charts.tsx` were checked for colour-blind separation). Font: Syne Mono.
+- Run locally: `backend/venv/bin/uvicorn app.main:app --port 8000 --reload` (from `backend/`) and `npm run dev` (from `frontend/`, http://localhost:5173; dev uses the local API). Refresh local `data/collect.db` from the server first (see below).
 - `backend/app/` FastAPI: `main.py` routes (`/games/{date}`, `/user-models`, `/create-model`, `/community-models`, `/todays-top-picks`, ...), `models.py`, `auth.py`, `games.py`. CORS allows localhost:5173 + weightroom.io.
+  Games tab: `pregame.py` (`GET /slate/{YYYY-MM-DD|today}`, `GET /pregame/{game_id}`) reads only `collect.db`, read-only. Consensus line = the number most books are on; line-movement chart uses the mean.
 - `backend/etl/` data pipeline (see below). `backend/etl/etlVault/` = archived previous-season scripts, not run.
 - `archive/` holds unused files kept for reference (old Windows setup, old home page). Nothing there is built or run.
 
@@ -91,5 +95,5 @@ API constraints learned the hard way:
 
 - Server writes needing sudo/cron/fstab may be blocked by the agent permission classifier; the user runs those themselves.
 - Never print `.env` values or API keys in output or commits. Keys live only in the gitignored repo-root `.env` (one per machine).
-- **All stored timestamps are UTC** (`YYYY-MM-DDTHH:MM:SSZ`): ETL logs, `etl_runs`, `collect.db`, new `modelDetailsMM.dateCreated` (rows before 2026-12-14 carry a `-05:00` offset). Eastern time is only for choosing a game day ("today's games") and for display in the frontend.
+- **All stored timestamps are UTC** (`YYYY-MM-DDTHH:MM:SSZ`): ETL logs, `etl_runs`, `collect.db`, new `modelDetailsMM.dateCreated` (rows before 2026-12-14 carry a `-05:00` offset). Everything shown to users is in **US Central time** (`frontend/src/lib/time.ts`; the Games tab's days are Central calendar days). `collect.db` `games.game_date_et` stays Eastern (ETL field); legacy model scripts still pick their game day in Eastern.
 - Verify before claiming: check `etl_runs`, `<repo>/logs/cron.log`, `systemctl is-active weightroom nginx cron`, and `free -m` (≈400 MB available is normal).

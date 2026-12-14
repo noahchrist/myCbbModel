@@ -16,6 +16,8 @@ load_dotenv(os.path.join(REPO_ROOT, ".env"))
 DB_PATH = os.environ.get("DB_PATH") or os.path.join(REPO_ROOT, "data", "master.db")
 DATA_DIR = os.path.dirname(os.path.abspath(DB_PATH))
 MODEL_DIR = os.path.join(DATA_DIR, "modelFits")
+# Raw collection database written by the ETL (games, odds_lines, kenpom_raw). The API only reads it.
+COLLECT_DB_PATH = os.environ.get("COLLECT_DB_PATH") or os.path.join(DATA_DIR, "collect.db")
 
 
 def model_file(stored):

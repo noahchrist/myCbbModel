@@ -1,4 +1,5 @@
-from fastapi import FastAPI, Request, Depends
+from fastapi import FastAPI, Request, Depends, HTTPException
+from datetime import date as _date
 from fastapi.middleware.cors import CORSMiddleware
 from supabase import create_client, Client
 import os
@@ -10,6 +11,7 @@ print("USING PYTHON:", sys.executable)
 from . import paths  # noqa: F401  (loads <repo>/.env before anything reads the environment)
 from .auth import get_current_user, sync_user_in_local_db, UserCreate
 from .games import get_games_by_date
+from . import pregame
 from .models import (
     get_model_names, get_user_models, create_model,
     get_community_models, delete_model, get_model_history, get_todays_top_picks, get_model_daily_picks,
@@ -71,6 +73,25 @@ async def games_by_date(date: str):
     return await get_games_by_date(date)
 
 # Model endpoints
+# Games tab (reads collect.db). Plain `def`: FastAPI runs these in a worker thread.
+@app.get("/slate/{date}")
+def slate(date: str):
+    """Games tipping on a Central-time day (YYYY-MM-DD), or 'today'."""
+    if date == "today":
+        date = pregame.today_central()
+    try:
+        _date.fromisoformat(date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+    return pregame.get_slate(date)
+
+@app.get("/pregame/{game_id}")
+def pregame_analysis(game_id: str):
+    try:
+        return pregame.get_pregame(game_id)
+    except pregame.NotFound:
+        raise HTTPException(status_code=404, detail="game not found")
+
 @app.get("/model-names")
 async def model_names():
     return await get_model_names()

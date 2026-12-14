@@ -1,6 +1,7 @@
 # Pregame analysis: team trends, ATS/O-U, line movement, KenPom percentiles
 
-Status: idea + feasibility check (2026-12-10). UI not designed yet.
+Status: first version built on branch `site-redesign` (2026-12-14): `backend/app/pregame.py`,
+`frontend/src/pages/GamesPage.tsx`, `frontend/src/components/games/`. Not merged yet.
 
 ## Features wanted
 1. Each team's points scored and game total vs the over/under, last ~10 games.
@@ -32,3 +33,15 @@ Notes / decisions:
 2. API endpoint, e.g. `GET /pregame/{game_id}`.
 3. Frontend game-detail panel (design TBD).
 This is the first piece of moving the app onto collect.db (see AGENTS.md loose ends).
+
+## Built (2026-12-14)
+- `/slate/{day}`: games tipping on a Central day, tip order, consensus spread/total, KenPom rank (by AdjEM)
+  for the "top 50" filter, final score + cover / over-under once scored.
+- `/pregame/{game_id}`: KenPom comparison (13 stats, rank + percentile, morning-of snapshot), records
+  (SU, ATS, O/U, averages; season and last 10), per-book open/current lines, line movement (FanDuel,
+  DraftKings, mean of all books; step series), each team's last 10 with KenPom AdjO/AdjD percentile after each game.
+- Consensus = the line most books are on (ties: nearest the median), so it is always a real number.
+- Statuses: upcoming, live (< 3 h after tip), pending (score loads at 12:05 UTC), unscored (> 36 h, no score:
+  postponed or duplicate listing), final.
+
+Ideas not done yet: team-total market; neutral-site flag; pace-adjusted projections; caching if traffic grows.
