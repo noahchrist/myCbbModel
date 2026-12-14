@@ -29,7 +29,9 @@ ssh -i ~/Documents/keys/LightsailDefaultKey-us-east-2.pem ubuntu@3.129.160.93   
 - **Do not use VS Code Remote-SSH** — vscode-server exhausted RAM and hung the box (Oct 2026). Plain ssh only.
 - If ssh connects but hangs at "banner exchange", the box is out of memory/CPU: reboot from the Lightsail console.
 - When killing processes by name, `pkill -f <pattern>` also matches your own ssh command line — use `pgrep`/pids.
-- Server Python is **3.10** (venv at `~/myCbbModel/backend/venv`); local is 3.13. Don't use 3.11+ only features. `sqlite3` CLI is installed on both. `gh` CLI is installed locally (logged in as the repo owner). `main` requires an approving code-owner review, so PRs are merged by the user (admin override).
+- Python is **3.12.16 on both machines**, managed by `uv` (in `~/.local/bin`; `uv python install 3.12`). Venv: `<repo>/backend/venv`.
+  Dependencies: edit `backend/requirements.in`, then lock with `uv pip compile requirements.in --universal --python-version 3.12 -o requirements.txt` (from `backend/`); the deploy `pip install`s the lock.
+  Rebuild a venv **at its final path** (`uv venv --seed --python 3.12 backend/venv`, then `uv pip install --python backend/venv/bin/python -r backend/requirements.txt`): launcher scripts hardcode the venv path, so a renamed venv breaks `uvicorn`, and `--relocatable` launchers fail under the systemd unit's PATH. `sqlite3` CLI is installed on both. `gh` CLI is installed locally (logged in as the repo owner). `main` requires an approving code-owner review, so PRs are merged by the user (admin override).
 
 ## Where things live (same layout locally and on the server)
 
