@@ -4,89 +4,39 @@
 
 /* ---------------------------------------------------------------- landing */
 
-.landing {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 3rem 0 4rem;
-}
+.landing-hero { min-height: 100dvh; background: #1F7A4D; }
 
-.hero {
-  display: flex;
-  align-items: center;
-  gap: 2rem;
-  margin-bottom: 3rem;
-}
-
-.hero-mark {
-  image-rendering: pixelated;
-  flex-shrink: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 8px;
-}
-
-.hero h1 {
-  font-size: 2.4rem;
-  line-height: 1.15;
-  color: var(--secondary);
-  margin-bottom: 0.75rem;
-}
-
-.hero p {
-  font-size: 1.05rem;
-  color: var(--text-secondary);
-  max-width: 60ch;
-}
-
-.launch-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
-}
-
-.launch-card {
-  display: block;
-  padding: 1.75rem;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-top: 5px solid var(--primary);
-  color: var(--text-primary);
+.hero-link {
+  min-width: 9.5rem;
+  padding: 0.8rem 1.6rem;
+  margin: 0 0.4rem;
+  border: 2px solid #fff;
+  border-radius: 10px;
+  color: #fff;
   text-decoration: none;
-  box-shadow: var(--shadow);
-  transition: transform 0.15s, box-shadow 0.15s;
-}
-
-.launch-card.launch-models { border-top-color: var(--secondary); }
-
-.launch-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-lg);
-}
-
-.launch-kicker {
-  font-size: 0.8rem;
+  text-align: center;
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(3px);
+  transition: background 0.15s, color 0.15s, transform 0.15s;
 }
 
-.launch-card h2 {
-  font-size: 1.5rem;
-  margin: 0.25rem 0 0.75rem;
-  color: var(--primary-dark);
+.hero-link:hover, .hero-link:focus-visible {
+  background: #fff;
+  color: #1F7A4D;
+  transform: translateY(-2px);
+  outline: none;
 }
 
-.launch-models h2 { color: var(--secondary); }
-
-.launch-card p { color: var(--text-secondary); }
-
-@media (max-width: 768px) {
-  .landing { padding: 1.5rem 0 3rem; }
-  .hero { flex-direction: column; text-align: center; gap: 1rem; }
-  .hero h1 { font-size: 1.8rem; }
-  .launch-grid { grid-template-columns: 1fr; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------- shared controls */
@@ -408,4 +358,12 @@
   .day-nav { flex-wrap: wrap; }
   .hide-sm { display: none; }
   .gd-section .seg-note { flex-basis: 100%; }
+}
+
+.hero-fallback {
+  height: 100dvh;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 24px;
 }

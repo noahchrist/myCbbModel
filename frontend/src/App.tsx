@@ -24,8 +24,9 @@ const App = () => {
   return (
     <Routes>
       <Route path="/auth/verified" element={<VerifiedPage />} />
+      {/* The landing page is full-screen, without the site header. */}
+      <Route index element={<LandingPage />} />
       <Route element={<Layout user={user} setUser={setUser} />}>
-        <Route index element={<LandingPage />} />
         <Route path="games" element={<GamesPage />} />
         <Route path="games/:date" element={<GamesPage />} />
         <Route path="models" element={<Navigate to="/models/mine" replace />} />
