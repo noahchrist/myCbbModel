@@ -11,11 +11,11 @@ const links = (
   </>
 );
 
-/** First page: full-screen voxel hero with the two launch points floating at the bottom. */
+/** First page: full-screen voxel hero; the two launch points fade in near the top once it has built. */
 const LandingPage = () => (
   <main className="landing-hero">
     <h1 className="visually-hidden">weightroom.io: college basketball games and prediction models</h1>
-    <Suspense fallback={<div className="hero-fallback">{links}</div>}>
+    <Suspense fallback={<div className="hero-fallback" />}>
       <WeightroomHero height="100dvh">{links}</WeightroomHero>
     </Suspense>
   </main>

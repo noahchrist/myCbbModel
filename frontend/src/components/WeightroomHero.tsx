@@ -1,7 +1,7 @@
 // WeightroomHero.tsx
 // Voxel lifter + orbiting "weightroom.io" rings, with pixel-by-pixel build-in.
 // deps: npm i three && npm i -D @types/three
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 
 type Grid = string[];
@@ -106,6 +106,7 @@ export interface WeightroomHeroProps {
   ready?: boolean;          // optional: hold the last pixels until data has loaded
   children?: ReactNode;     // your nav links, rendered over the canvas
   navPlacement?: "top" | "bottom";
+  navOffset?: number | string;  // distance of the links from that edge
   className?: string;
 }
 
@@ -116,11 +117,14 @@ export default function WeightroomHero({
   ready = true,
   children,
   navPlacement = "top",
+  navOffset = "clamp(56px, 11vh, 120px)",
   className,
 }: WeightroomHeroProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const readyRef = useRef(ready);
+  // The links fade in once the build-in finishes (or after a fallback delay, so they never stay hidden).
+  const [built, setBuilt] = useState(false);
   readyRef.current = ready;
 
   useEffect(() => {
@@ -205,6 +209,7 @@ export default function WeightroomHero({
 
     const finishBuild = (now: number) => {
       building = false;
+      setBuilt(true);
       rings.forEach((r) => { r.pts.forEach((pt, i) => { m4.compose(pt.p, pt.q, sv.set(1, 1, 1)); r.mesh.setMatrixAt(i, m4); }); r.mesh.instanceMatrix.needsUpdate = true; });
       setFrame(FRAMES.rack); si = 0; next = now + 400;
     };
@@ -259,9 +264,11 @@ export default function WeightroomHero({
       renderer.render(scene, cam);
     };
     raf = requestAnimationFrame(loop);
+    const fallback = window.setTimeout(() => setBuilt(true), buildMs + 2500);
 
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(fallback);
       ro.disconnect();
       wrap.removeEventListener("pointermove", onMove);
       wrap.removeEventListener("pointerleave", onLeave);
@@ -278,7 +285,13 @@ export default function WeightroomHero({
     >
       <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: "100%" }} aria-hidden="true" />
       {children && (
-        <div style={{ position: "absolute", left: 0, right: 0, [navPlacement]: 24, display: "flex", justifyContent: "center", gap: 10 }}>
+        <div style={{
+          position: "absolute", left: 0, right: 0, [navPlacement]: navOffset,
+          display: "flex", justifyContent: "center", gap: 10,
+          opacity: built ? 1 : 0, transform: built ? "none" : "translateY(8px)",
+          transition: "opacity 700ms ease, transform 700ms ease",
+          pointerEvents: built ? "auto" : "none",
+        }}>
           {children}
         </div>
       )}
