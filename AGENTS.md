@@ -18,7 +18,7 @@ Auth: Supabase (JWT verified in backend/app/auth.py). Everything else is SQLite 
 - `frontend/` React 19 + Vite + TS (`npm run build` -> `dist/`). API base from `VITE_API_URL` (`frontend/.env.production`, tracked, non-secret).
 - `backend/app/` FastAPI: `main.py` routes (`/games/{date}`, `/user-models`, `/create-model`, `/community-models`, `/todays-top-picks`, ...), `models.py`, `auth.py`, `games.py`. CORS allows localhost:5173 + weightroom.io.
 - `backend/etl/` data pipeline (see below). `backend/etl/etlVault/` = archived previous-season scripts, not run.
-- `backend/SETUP.md` is outdated (Windows paths); ignore it.
+- `archive/` holds unused files kept for reference (old Windows setup, old home page). Nothing there is built or run.
 
 ## Server access
 
@@ -32,6 +32,7 @@ ssh -i ~/Documents/keys/LightsailDefaultKey-us-east-2.pem ubuntu@3.129.160.93   
 - Python is **3.12.16 on both machines**, managed by `uv` (in `~/.local/bin`; `uv python install 3.12`). Venv: `<repo>/backend/venv`.
   Dependencies: edit `backend/requirements.in`, then lock with `uv pip compile requirements.in --universal --python-version 3.12 -o requirements.txt` (from `backend/`); the deploy `pip install`s the lock.
   Rebuild a venv **at its final path** (`uv venv --seed --python 3.12 backend/venv`, then `uv pip install --python backend/venv/bin/python -r backend/requirements.txt`): launcher scripts hardcode the venv path, so a renamed venv breaks `uvicorn`, and `--relocatable` launchers fail under the systemd unit's PATH. `sqlite3` CLI is installed on both. `gh` CLI is installed locally (logged in as the repo owner). `main` requires an approving code-owner review, so PRs are merged by the user (admin override).
+- Node is **26.15.0 on both machines**, pinned by `.nvmrc`, `frontend/package.json` `engines` and `frontend/.npmrc` `engine-strict=true` (`npm install` refuses any other major). Server: NodeSource apt repo `node_26.x`, package held (`apt-mark hold nodejs`); local: the nodejs.org installer (`/usr/local/bin/node`). To upgrade: bump all three pins, then on the server `sudo apt-mark unhold nodejs`, install the exact version, hold again. npm 11 skips install scripts unless listed in `package.json` `allowScripts` (`npm install-scripts approve <pkg>`).
 
 ## Where things live (same layout locally and on the server)
 
@@ -90,4 +91,5 @@ API constraints learned the hard way:
 
 - Server writes needing sudo/cron/fstab may be blocked by the agent permission classifier; the user runs those themselves.
 - Never print `.env` values or API keys in output or commits. Keys live only in the gitignored repo-root `.env` (one per machine).
+- **All stored timestamps are UTC** (`YYYY-MM-DDTHH:MM:SSZ`): ETL logs, `etl_runs`, `collect.db`, new `modelDetailsMM.dateCreated` (rows before 2026-12-14 carry a `-05:00` offset). Eastern time is only for choosing a game day ("today's games") and for display in the frontend.
 - Verify before claiming: check `etl_runs`, `<repo>/logs/cron.log`, `systemctl is-active weightroom nginx cron`, and `free -m` (≈400 MB available is normal).
