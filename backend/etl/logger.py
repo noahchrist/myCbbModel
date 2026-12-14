@@ -1,6 +1,7 @@
 import logging
 from logging.handlers import TimedRotatingFileHandler
 import os
+import time
 import gzip
 import shutil
 from dotenv import load_dotenv
@@ -70,11 +71,12 @@ def get_logger(script_name: str) -> logging.Logger:
         utc=True
     )
 
-    # CloudWatch-friendly timestamp format
+    # Timestamps are UTC on every machine (same format as etl_runs: 2026-12-14T12:05:01Z)
     formatter = logging.Formatter(
         "%(asctime)s %(levelname)s [%(name)s] (%(module)s:%(lineno)d): %(message)s",
-        "%Y-%m-%d %H:%M:%S"
+        "%Y-%m-%dT%H:%M:%SZ"
     )
+    formatter.converter = time.gmtime
     file_handler.setFormatter(formatter)
 
     # -------- Optional: Log to STDOUT as well --------

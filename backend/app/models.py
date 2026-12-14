@@ -3,8 +3,7 @@ from fastapi import HTTPException
 import sqlite3
 import os
 import random
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
 import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
@@ -161,7 +160,7 @@ async def create_model(request: ModelCreate, user_id: str):
                 weightGenOff, weightGenDef, weightPace, weightThrees, weightFts, 
                 weightPerDef, weightIntDef, weightBoards, weightPlaymaking, weightIntangibles) 
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (user_id, request.modelName, datetime.now(ZoneInfo("America/New_York")).isoformat(), model_seed, 
+            (user_id, request.modelName, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), model_seed, 
              request.bettingStyle, request.tenDigit, combined_paths,
              request.weights['weightGenOff'], request.weights['weightGenDef'], 
              request.weights['weightPace'], request.weights['weightThrees'], 
