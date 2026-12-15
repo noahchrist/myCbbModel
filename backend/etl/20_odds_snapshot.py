@@ -9,6 +9,9 @@
 Two jobs share this script (see run_odds.sh / run_daily.sh):
     python 20_odds_snapshot.py --mode odds     # frequent; spreads+totals, 8 books, costs 2 credits
     python 20_odds_snapshot.py --mode scores   # daily; costs 2 credits
+    python 20_odds_snapshot.py --mode live-scores   # every 15 min after the odds pull; calls the
+                                                    # API (2 credits) only while a game that should be
+                                                    # over has no score yet, else exits without a call
     python 20_odds_snapshot.py                 # both
     python 20_odds_snapshot.py --odds-file A --scores-file B    # re-ingest saved payloads, no network
     --key-env THEODDS_API_KEY_FREE             # use the free key (testing)
@@ -41,6 +44,21 @@ ODDS_CREDIT_FLOOR = 100
 EXPECTED_ODDS_COST = 2
 
 EASTERN = ZoneInfo("America/New_York")
+
+# live-scores pulls only while some game tipped between these two ages and has no score:
+# a college game takes ~1h50m+, and after 8 h a missing score is a postponement or a
+# duplicate listing that the daily run (3 days back) will settle.
+LIVE_MIN_AGE = timedelta(minutes=100)
+LIVE_MAX_AGE = timedelta(hours=8)
+
+
+def games_awaiting_scores(conn, now):
+    """Games that tipped LIVE_MIN_AGE..LIVE_MAX_AGE ago and still have no score."""
+    return conn.execute(
+        "SELECT COUNT(*) FROM games WHERE home_score IS NULL "
+        "AND commence_time_utc <= ? AND commence_time_utc >= ?",
+        (fmt_ts(now - LIVE_MIN_AGE), fmt_ts(now - LIVE_MAX_AGE)),
+    ).fetchone()[0]
 
 
 # ==============================================
@@ -220,8 +238,9 @@ def ingest_scores(conn, scores_data, name_map, now):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["odds", "scores", "both"], default="both",
-                        help="odds = frequent line pull; scores = daily results pull")
+    parser.add_argument("--mode", choices=["odds", "scores", "live-scores", "both"], default="both",
+                        help="odds = frequent line pull; scores = daily results pull (3 days back); "
+                             "live-scores = results pull (1 day back) only while games await a score")
     parser.add_argument("--key-env", default="THEODDS_API_KEY",
                         help="env var holding the API key (THEODDS_API_KEY_FREE for tests)")
     parser.add_argument("--odds-file", help="saved odds payload (skips the odds API call)")
@@ -230,13 +249,31 @@ def main():
     args = parser.parse_args()
 
     do_odds = args.mode in ("odds", "both")
-    do_scores = args.mode in ("scores", "both")
-    script = "20_scores_snapshot" if args.mode == "scores" else "20_odds_snapshot"
+    do_scores = args.mode in ("scores", "live-scores", "both")
+    live = args.mode == "live-scores"
+    script = {"scores": "20_scores_snapshot", "live-scores": "20_live_scores"}.get(args.mode, "20_odds_snapshot")
 
-    logger.info(f"Starting {script} for season {SEASON} (mode={args.mode})")
     conn = connect_collect(logger)
     now = parse_ts(args.now) if args.now else utc_now()
     name_map = load_theodds_name_map()
+
+    if live and not args.scores_file:
+        waiting = games_awaiting_scores(conn, now)
+        if not waiting:
+            conn.close()
+            return 0   # nothing should have finished: no API call, no etl_runs row
+        # Same floor as the odds job, from the latest run that reported credits.
+        last = conn.execute(
+            "SELECT detail FROM etl_runs WHERE status = 'ok' AND detail LIKE '%credits_remaining%' "
+            "ORDER BY run_id DESC LIMIT 1").fetchone()
+        credits = json.loads(last[0]).get("credits_remaining") if last and last[0] else None
+        if credits is not None and int(float(credits)) < ODDS_CREDIT_FLOOR:
+            logger.warning(f"live-scores: only {credits} credits left; leaving scores to the daily run")
+            conn.close()
+            return 0
+        logger.info(f"live-scores: {waiting} game(s) awaiting a score")
+
+    logger.info(f"Starting {script} for season {SEASON} (mode={args.mode})")
 
     needs_api = (do_odds and not args.odds_file) or (do_scores and not args.scores_file)
     api = None
@@ -292,7 +329,7 @@ def main():
             elif api.remaining is not None and int(float(api.remaining)) < MIN_CREDITS_FOR_SCORES:
                 raise RuntimeError(f"Only {api.remaining} API credits left; skipping scores")
             else:
-                scores_data = api.get(f"sports/{SPORT_KEY}/scores", {"daysFrom": 3})
+                scores_data = api.get(f"sports/{SPORT_KEY}/scores", {"daysFrom": 1 if live else 3})
                 logger.info(f"Saved raw scores payload: {save_payload('scores', scores_data, now)}")
 
             scored, unm = ingest_scores(conn, scores_data, name_map, now)
