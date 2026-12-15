@@ -4,30 +4,261 @@
 
 /* ---------------------------------------------------------------- landing */
 
-.landing-hero { min-height: 100dvh; background: #1F7A4D; }
+/* The page is a sticky full-screen hero with the green "launch" section scrolling up over it.
+   LandingPage writes the scroll progress (0 -> 1 over the first screen) to --p on .lp-hero. */
+.landing {
+  --lp-green: #1A6E45;
+  overflow-x: clip;
+  background: var(--lp-green);
+  color: #fff;
+}
 
-.hero-link {
-  min-width: 9.5rem;
-  padding: 0.8rem 1.6rem;
-  margin: 0 0.4rem;
+.lp-hero {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  z-index: 0;
+  overflow: hidden;
+  /* the hero's vignette lives here (not on the scaled stage) so no edge shows as it shrinks */
+  background: radial-gradient(120% 90% at 50% 42%, #2A9461 0%, #1F7A4D 45%, #0C3F27 100%);
+}
+
+.lp-hero-stage {
+  height: 100%;
+  opacity: calc(1 - var(--p, 0) * 1.1);
+  transform: translateY(calc(var(--p, 0) * -10vh)) scale(calc(1 - var(--p, 0) * 0.12));
+  transform-origin: 50% 40%;
+  will-change: opacity, transform;
+}
+
+.lp-scroll-cue {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 0.8rem;
+  letter-spacing: 0.25em;
+  text-transform: lowercase;
+  cursor: pointer;
+}
+.lp-scroll-cue svg { animation: lp-bob 1.8s ease-in-out infinite; }
+.lp-scroll-cue:hover, .lp-scroll-cue:focus-visible { color: #fff; outline: none; }
+@keyframes lp-bob { 50% { transform: translateY(5px); } }
+
+.lp-launch {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  /* transparent at the top so the fading hero shows through, then the same green, lightening further down */
+  background: linear-gradient(180deg, rgba(26, 110, 69, 0) 0, var(--lp-green) 26vh, #1F7A4D 70%, #26875A 100%);
+}
+
+.lp-inner {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16vh 24px 48px;
+  flex: 1;
+}
+
+.lp-kicker {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.lp-lede {
+  max-width: 40rem;
+  margin: 0 0 2rem;
+  font-size: clamp(1.15rem, 2.4vw, 1.6rem);
+  line-height: 1.4;
+}
+
+/* scroll-in reveal: LandingPage adds .revealed to the section; --d staggers the children */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.8s ease var(--d, 0ms), transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms);
+}
+.revealed .reveal { opacity: 1; transform: none; }
+
+/* Games | Models toggle: white outline, sliding white thumb */
+.lp-toggle {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 1.25rem;
+  padding: 4px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+}
+.lp-toggle button {
+  position: relative;
+  z-index: 1;
+  min-width: 8.5rem;
+  padding: 0.6rem 1.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.35s ease;
+}
+.lp-toggle button[aria-selected='true'] { color: var(--lp-green); }
+.lp-toggle button:focus-visible { outline: 2px dashed #fff; outline-offset: 3px; }
+.lp-toggle-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: #fff;
+  transition: transform 0.45s cubic-bezier(0.3, 0.8, 0.2, 1);
+}
+.lp-toggle[data-tab='models'] .lp-toggle-thumb { transform: translateX(100%); }
+
+/* panels side by side: Games on the left, Models on the right */
+.lp-viewport {
+  overflow: hidden;
+  /* room for the panel shadow, which overflow:hidden would otherwise cut */
+  margin: 0 -28px -56px;
+  padding-bottom: 56px;
+}
+.lp-track {
+  display: flex;
+  width: 200%;
+  align-items: flex-start;
+  transition: transform 0.6s cubic-bezier(0.3, 0.8, 0.2, 1);
+}
+.lp-track > div { width: 50%; padding: 0 28px; transition: opacity 0.5s ease; }
+.lp-track[data-tab='models'] { transform: translateX(-50%); }
+.lp-track[data-tab='games'] > #lp-models,
+.lp-track[data-tab='models'] > #lp-games { opacity: 0; }
+
+.lp-panel {
+  padding: clamp(18px, 3vw, 32px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 18px 40px rgba(4, 36, 21, 0.24);
+  backdrop-filter: blur(6px);
+}
+.lp-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.lp-panel h2 { margin: 0 0 0.35rem; font-size: 1.6rem; color: #fff; }
+.lp-panel-head p { margin: 0; max-width: 36rem; color: rgba(255, 255, 255, 0.78); line-height: 1.45; }
+
+.lp-cta {
+  flex: none;
+  padding: 0.55rem 1.1rem;
   border: 2px solid #fff;
   border-radius: 10px;
   color: #fff;
   text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.lp-cta:hover, .lp-cta:focus-visible { background: #fff; color: var(--lp-green); outline: none; }
+
+.lp-slate-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 4px 0.5rem;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+.lp-empty { margin: 1rem 4px; color: rgba(255, 255, 255, 0.85); }
+.lp-empty a { color: #fff; }
+
+.lp-games { list-style: none; margin: 0; padding: 0; }
+.lp-games li + li { border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.lp-game {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 4px;
+  color: #fff;
+  text-decoration: none;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+.lp-game:hover, .lp-game:focus-visible { background: rgba(255, 255, 255, 0.08); outline: none; }
+.lp-time { font-size: 0.9rem; color: rgba(255, 255, 255, 0.75); }
+.lp-teams { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lp-teams > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-teams b {
+  display: inline-block;
+  min-width: 1.9rem;
+  margin-right: 0.45rem;
+  padding: 0 0.3rem;
+  border-radius: 5px;
+  background: var(--primary);
+  font-size: 0.75rem;
+  font-weight: normal;
   text-align: center;
-  font-size: 1.05rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(3px);
-  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+.lp-line { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 0.9rem; white-space: nowrap; }
+.lp-ou { color: rgba(255, 255, 255, 0.7); }
+.lp-more { display: inline-block; margin: 0.75rem 4px 0; color: rgba(255, 255, 255, 0.85); font-size: 0.9rem; }
+
+.lp-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.lp-tile {
+  padding: 1.1rem 1.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  text-decoration: none;
+  transition: background 0.15s, transform 0.15s, border-color 0.15s;
+}
+.lp-tile:hover, .lp-tile:focus-visible { background: rgba(255, 255, 255, 0.12); border-color: #fff; transform: translateY(-2px); outline: none; }
+.lp-tile h3 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+.lp-tile p { margin: 0; color: rgba(255, 255, 255, 0.75); line-height: 1.45; font-size: 0.92rem; }
+
+.lp-footer {
+  padding: 18px 24px 28px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.6);
 }
 
-.hero-link:hover, .hero-link:focus-visible {
-  background: #fff;
-  color: #1F7A4D;
-  transform: translateY(-2px);
-  outline: none;
+@media (max-width: 720px) {
+  .lp-inner { padding-top: 16vh; padding-left: 16px; padding-right: 16px; }
+  .lp-panel-head { flex-direction: column; }
+  .lp-slate-head { flex-direction: column; gap: 2px; }
+  .lp-viewport { margin-left: -16px; margin-right: -16px; }
+  .lp-track > div { padding: 0 16px; }
+  .lp-toggle { display: grid; }
+  .lp-toggle button { min-width: 0; }
+  .lp-game { grid-template-columns: 4.2rem minmax(0, 1fr); }
+  .lp-line { grid-column: 2; flex-direction: row; gap: 0.75rem; align-items: baseline; }
+  .lp-tiles { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .lp-track, .lp-track > div, .lp-toggle-thumb { transition: none; }
+  .lp-scroll-cue svg { animation: none; }
 }
 
 .visually-hidden {
@@ -362,8 +593,5 @@
 
 .hero-fallback {
   height: 100dvh;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 24px;
+  background: radial-gradient(120% 90% at 50% 42%, #2A9461 0%, #1F7A4D 45%, #0C3F27 100%);
 }

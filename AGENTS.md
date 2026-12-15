@@ -16,7 +16,7 @@ Auth: Supabase (JWT verified in backend/app/auth.py). Everything else is SQLite 
 ```
 
 - `frontend/` React 19 + Vite + TS (`npm run build` -> `dist/`). API base from `VITE_API_URL` (`frontend/.env.production`, tracked, non-secret).
-  Routes (react-router): `/` full-screen three.js hero (`components/WeightroomHero.tsx`, lazy-loaded, no site header), `/games[/:date]` (Games tab; `?game=<id>` = expanded game, `?filter=top50`), `/models/{mine,community,account}` (Models tab), `/auth/verified`.
+  Routes (react-router): `/` landing (no site header): sticky full-screen three.js hero (`components/WeightroomHero.tsx`, lazy-loaded) that fades as a green Games / Models section (today's slate preview, model links) scrolls up over it, `/games[/:date]` (Games tab; `?game=<id>` = expanded game, `?filter=top50`), `/models/{mine,community,account}` (Models tab), `/auth/verified`.
   Theme in `frontend/src/index.css` `:root` (primary `#D85A30`, secondary `#005030`; chart series colours in `components/games/charts.tsx` were checked for colour-blind separation). Font: Syne Mono.
 - Run locally: `backend/venv/bin/uvicorn app.main:app --port 8000 --reload` (from `backend/`) and `npm run dev` (from `frontend/`, http://localhost:5173; dev uses the local API). Refresh local `data/collect.db` from the server first (see below).
 - `backend/app/` FastAPI: `main.py` routes (`/games/{date}`, `/user-models`, `/create-model`, `/community-models`, `/todays-top-picks`, ...), `models.py`, `auth.py`, `games.py`. CORS allows localhost:5173 + weightroom.io.
