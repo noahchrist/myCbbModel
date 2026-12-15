@@ -22,10 +22,10 @@ FanDuel/DraftKings history starts 2026-11-01; the other six start when the multi
 - `10_kenpom_snapshot.py` — 5 KenPom calls (teams + 4 bulk endpoints, 4s apart); a per-team loop trips
   KenPom's rate limit (HTTP 429). Honors `Retry-After` up to 120s, otherwise fails. Writes nothing unless
   >=95% of teams return data. `data_through` records KenPom's "DataThrough" (preseason: "Beginning of season").
-- `20_odds_snapshot.py --mode odds` — spreads+totals (h2h dropped) for all `BOOKS`, 2 credits per pull (the API bills each group of up to 10 `bookmakers` as one region, so an 11th book doubles the cost; the run warns if a pull costs more than 2), every 15 min via `run_odds.sh` (own lock; skips if a pull is still running). `--mode scores` — last 3 days of scores, 2 credits, once daily. `--key-env THEODDS_API_KEY_FREE` runs against the free key for tests. The odds job pauses itself when the previous run reported <100 credits left, so scores keep working.
+- `20_odds_snapshot.py --mode odds` — spreads+totals (h2h dropped) for all `BOOKS`, 2 credits per pull (the API bills each group of up to 10 `bookmakers` as one region, so an 11th book doubles the cost; the run warns if a pull costs more than 2), every 15 min via `run_odds.sh` (own lock; skips if a pull is still running). `--mode scores` — last 3 days of scores, 2 credits, once daily. `--mode live-scores` — runs after every odds pull, but calls the API (last 1 day of scores, 2 credits) only while some game tipped 100 min–8 h ago and still has no score; otherwise it exits without a call, a log line or an `etl_runs` row (`etl_runs.script = '20_live_scores'` when it does pull). It also stands down below 100 credits. `--key-env THEODDS_API_KEY_FREE` runs against the free key for tests. The odds job pauses itself when the previous run reported <100 credits left, so scores keep working.
 - `run_daily.sh` — KenPom then scores under `flock`; non-zero exit if either failed.
-- `run_odds.sh` — the 15-minute odds job.
-- Credit budget (20K/month plan): odds 96 pulls/day x 2 = ~5,800/month + scores ~60/month.
+- `run_odds.sh` — the 15-minute job: odds, then live-scores (a failure in one doesn't skip the other; non-zero exit if either failed).
+- Credit budget (20K/month plan): odds 96 pulls/day x 2 = ~5,800/month + daily scores ~60/month + live-scores ~25–55 pulls on a game day x 2 = ~1,500–3,000/month in season.
 
 Both scripts exit non-zero on failure. Re-ingest a saved payload without network:
 `10_kenpom_snapshot.py --replay FILE`, `20_odds_snapshot.py --odds-file A --scores-file B [--now ISO]`.
