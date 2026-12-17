@@ -379,6 +379,8 @@ export default function WeightroomHero({
       const s = Math.min(1, Math.max(0, scatterRef.current?.current ?? 0));
       if (building && s > 0.01) finishBuild(t);   // scrolled away mid build-in: snap to the built state first
       if (building) stepBuild(t);
+      // The lifting loop holds still while scattered (frame and colours frozen) and resumes once reassembled.
+      else if (s > 0) next = t + seq[si][1];
       else if (!reduceMotion && t > next) { si = (si + 1) % 3; setFrame(seq[si][0]); next = t + seq[si][1]; }
       if (!building) {
         if (s > 0) { placeScattered(s); wasScattered = true; }
