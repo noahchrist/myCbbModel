@@ -8,6 +8,8 @@ import { formatDayLong, formatTime, zoneLabel } from '../lib/time';
 const WeightroomHero = lazy(() => import('../components/WeightroomHero'));
 
 type Tab = 'games' | 'models';
+const BAR_H = 56;                   // docked bar height (px), matches .lp-bar in games.css
+const DOCK_FROM = 120, DOCK_TO = 8; // head's distance from the top (px) where docking starts / completes
 
 const spreadLabel = (g: GameSummary) => {
   if (g.spread === null) return '–';
@@ -74,13 +76,43 @@ const ModelsPanel = () => (
 );
 
 /**
+ * Games | Models switch. The one in the page is the tablist; the docked copy in the top bar uses
+ * pressed buttons (a page has one tablist per set of panels).
+ */
+const Toggle = ({ tab, onChange, docked = false }: { tab: Tab; onChange: (t: Tab) => void; docked?: boolean }) => (
+  <div
+    className={docked ? 'lp-toggle lp-toggle-sm' : 'lp-toggle'}
+    role={docked ? 'group' : 'tablist'} aria-label="Games or models" data-tab={tab}
+  >
+    <span className="lp-toggle-thumb" aria-hidden="true" />
+    {(['games', 'models'] as Tab[]).map((t) => (
+      <button
+        key={t}
+        {...(docked
+          ? { 'aria-pressed': tab === t }
+          : { role: 'tab', 'aria-selected': tab === t, 'aria-controls': `lp-${t}`, id: `lp-tab-${t}` })}
+        onClick={() => onChange(t)}
+        onKeyDown={(e) => { if (e.key === 'ArrowRight') onChange('models'); if (e.key === 'ArrowLeft') onChange('games'); }}
+      >
+        {t === 'games' ? 'Games' : 'Models'}
+      </button>
+    ))}
+  </div>
+);
+
+/**
  * First page. A full-screen voxel hero; scrolling breaks it apart (every voxel floats off) while the
  * "launch" section rises over it, with Games on the left and Models on the right behind a toggle.
  * The hero stays behind the whole page as the backdrop (vignette + drifting background voxels).
+ * As the section's title + toggle reach the top they cross-fade into a docked top bar (title left,
+ * small toggle right) that stays for the rest of the page, and back again on the way up.
  */
 const LandingPage = () => {
   const heroRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [docked, setDocked] = useState(false);
   const scatter = useRef(0);
   const [tab, setTab] = useState<Tab>('games');
   const [slate, setSlate] = useState<Slate | null>(null);
@@ -96,12 +128,23 @@ const LandingPage = () => {
       scatter.current = Math.min(1, p / 0.8);   // fully scattered a little before the section reaches the top
       // Reveal the launch section's content (staggered in CSS) once it is a third of the way up; it stays revealed.
       if (p > 0.35) sectionRef.current?.classList.add('revealed');
+      // Docking: --q goes 0 -> 1 as the title + toggle rise from DOCK_FROM px below the top to DOCK_TO.
+      const head = headRef.current;
+      if (head) {
+        const top = head.getBoundingClientRect().top;
+        const q = Math.min(1, Math.max(0, (DOCK_FROM - top) / (DOCK_FROM - DOCK_TO)));
+        document.documentElement.style.setProperty('--lp-q', q.toFixed(3));
+        setDocked(q > 0.5);
+      }
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
-    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); cancelAnimationFrame(raf); };
+    return () => {
+      window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); cancelAnimationFrame(raf);
+      document.documentElement.style.removeProperty('--lp-q');
+    };
   }, []);
 
   useEffect(() => {
@@ -111,6 +154,14 @@ const LandingPage = () => {
   }, []);
 
   const scrollDown = () => sectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  // Switching from the top bar deep in a long list: bring the top of the other panel into view.
+  const pickFromBar = (t: Tab) => {
+    setTab(t);
+    const vp = viewportRef.current;
+    if (vp && vp.getBoundingClientRect().top < 0) {
+      window.scrollTo({ top: window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12, behavior: 'smooth' });
+    }
+  };
 
   return (
     <div className="landing">
@@ -127,26 +178,25 @@ const LandingPage = () => {
         </div>
       </div>
 
+      <header className="lp-bar" aria-hidden={!docked} inert={!docked}>
+        <div className="lp-bar-inner">
+          <button className="lp-bar-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="weightroom.io, back to top">
+            weightroom.io
+          </button>
+          <Toggle tab={tab} onChange={pickFromBar} docked />
+        </div>
+      </header>
+
       <section className="lp-launch" ref={sectionRef} aria-label="Games and models">
         <div className="lp-inner">
-          <div className="lp-head">
+          <div className="lp-head" ref={headRef}>
             <p className="lp-kicker reveal">weightroom.io</p>
-
-            <div className="lp-toggle reveal" role="tablist" aria-label="Games or models" data-tab={tab} style={{ '--d': '120ms' } as React.CSSProperties}>
-              <span className="lp-toggle-thumb" aria-hidden="true" />
-              {(['games', 'models'] as Tab[]).map((t) => (
-                <button
-                  key={t} role="tab" aria-selected={tab === t} aria-controls={`lp-${t}`} id={`lp-tab-${t}`}
-                  onClick={() => setTab(t)}
-                  onKeyDown={(e) => { if (e.key === 'ArrowRight') setTab('models'); if (e.key === 'ArrowLeft') setTab('games'); }}
-                >
-                  {t === 'games' ? 'Games' : 'Models'}
-                </button>
-              ))}
+            <div className="reveal" style={{ '--d': '120ms' } as React.CSSProperties}>
+              <Toggle tab={tab} onChange={setTab} />
             </div>
           </div>
 
-          <div className="lp-viewport reveal" style={{ '--d': '220ms' } as React.CSSProperties}>
+          <div className="lp-viewport reveal" ref={viewportRef} style={{ '--d': '220ms' } as React.CSSProperties}>
             <div className="lp-track" data-tab={tab}>
               <div id="lp-games" role="tabpanel" aria-labelledby="lp-tab-games" aria-hidden={tab !== 'games'} inert={tab !== 'games'}>
                 <GamesPanel slate={slate} error={slateError} />
