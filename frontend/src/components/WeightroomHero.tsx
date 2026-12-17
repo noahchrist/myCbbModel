@@ -1,5 +1,6 @@
 // WeightroomHero.tsx
-// Voxel lifter + orbiting "weightroom.io" rings, with pixel-by-pixel build-in.
+// Voxel lifter + an orbiting "weightroom.io" ring, with pixel-by-pixel build-in,
+// and a scroll-driven scatter: every voxel floats off into space and comes back as you scroll up.
 // deps: npm i three && npm i -D @types/three
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
@@ -105,6 +106,7 @@ export interface WeightroomHeroProps {
   buildMs?: number;         // build-in duration
   ready?: boolean;          // optional: hold the last pixels until data has loaded
   active?: boolean;         // false pauses rendering (e.g. scrolled out of view)
+  scatter?: { current: number };  // 0 = assembled, 1 = every voxel has floated away (read each frame, no re-render)
   children?: ReactNode;     // overlay (e.g. a scroll cue), fades in once the build-in finishes
   overlayPlacement?: "top" | "bottom";
   overlayOffset?: number | string;  // distance of the overlay from that edge
@@ -124,6 +126,7 @@ export default function WeightroomHero({
   buildMs = 2600,
   ready = true,
   active = true,
+  scatter,
   children,
   overlayPlacement = "bottom",
   overlayOffset = "clamp(20px, 4vh, 40px)",
@@ -134,10 +137,12 @@ export default function WeightroomHero({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const readyRef = useRef(ready);
   const activeRef = useRef(active);
+  const scatterRef = useRef(scatter);
   // The overlay fades in once the build-in finishes (or after a fallback delay, so it never stays hidden).
   const [built, setBuilt] = useState(false);
   readyRef.current = ready;
   activeRef.current = active;
+  scatterRef.current = scatter;
 
   useEffect(() => {
     const wrap = wrapRef.current!, canvas = canvasRef.current!;
@@ -150,25 +155,27 @@ export default function WeightroomHero({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
-    // Depth cue: the far side of the rings fades a little toward the background.
-    scene.fog = new THREE.Fog(BG_MID, 58, 112);
+    // Depth cue: the far side of the ring fades a little toward the background.
+    const fog = new THREE.Fog(BG_MID, 58, 112);   // range follows the camera distance (set in resize)
+    scene.fog = fog;
     const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 300);
-    const LOOK_Y = -1.6;   // vertical centre of lifter + tilted rings, so the scene sits mid-screen
+    const LOOK_Y = -1.6;   // vertical centre of lifter + tilted ring, so the scene sits mid-screen
 
-    // three r155+ uses physical light units. Hemisphere fill + a key light from upper right
-    // (casts the shadows) + a faint coral rim from behind-left to separate edges from the background.
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x0b3d26, 1.7));
-    const key = new THREE.DirectionalLight(0xffffff, 2.3);
-    key.position.set(14, 26, 22);
+    // One light source: a spotlight above and in front, to the right, is the only directional light, so every
+    // shadow falls away from the same point. A soft sky/ground fill (no direction of its own) keeps the shaded
+    // faces from going black. three r155+ uses physical units; decay 0 keeps the spot's brightness distance-free.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x0b3d26, 1.15));
+    const key = new THREE.SpotLight(0xffffff, 3.1, 0, 0.62, 0.35, 0);
+    key.position.set(16, 30, 26);
+    key.target.position.set(0, LOOK_Y - 1.5, 0);
+    scene.add(key.target);
     key.castShadow = true;
     key.shadow.mapSize.set(isNarrow ? 1024 : 2048, isNarrow ? 1024 : 2048);
-    Object.assign(key.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 90 });
+    key.shadow.camera.near = 15;
+    key.shadow.camera.far = 110;
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.03;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffb08a, 0.9);
-    rim.position.set(-18, 6, -20);
-    scene.add(rim);
 
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const world = new THREE.Group(); scene.add(world);
@@ -189,7 +196,9 @@ export default function WeightroomHero({
     const lifter = new THREE.InstancedMesh(bigGeo, mat, 256);
     lifter.castShadow = true; lifter.receiveShadow = true;
     world.add(lifter);
+    let curFrame: Grid = FRAMES.rack;
     const setFrame = (rows: Grid) => {
+      curFrame = rows;
       let i = 0;
       for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++, i++) {
         const c = rows[y][x];
@@ -200,40 +209,76 @@ export default function WeightroomHero({
       if (lifter.instanceColor) lifter.instanceColor.needsUpdate = true;
     };
 
-    // Rings: radius, height, gap between words, letter wobble, tilt and speed all vary a little per load.
+    // One ring at mid height, with 5-6 evenly spaced copies of the word filling its circumference.
+    // Radius, height, the gaps (a little uneven), letter wobble, tilt, start angle and direction vary per load.
     const WORD = wordCells(word);
-    const S = isNarrow ? 0.35 : 0.25;        // bigger letter pixels on phones to avoid shimmer
-    const rowsY = [-7.2, -4.6, -2.0].map((y) => y + rand(-0.3, 0.3));
-    const radii = [rand(16.5, 18), rand(17.5, 19), rand(18.5, 20.5)].sort(() => Math.random() - 0.5);
+    const R = rand(17.5, 19), C = 2 * Math.PI * R;
+    const ringY = -4.6 + rand(-0.3, 0.3);
+    const copies = isNarrow ? 5 : 6;
+    // Letter-pixel size: bigger on phones to avoid shimmer, but never so big the copies overlap.
+    const S = Math.min(isNarrow ? 0.35 : 0.25, (C * 0.9) / (copies * WORD.w));
     const smallGeo = new THREE.BoxGeometry(S * 0.9, S * 0.9, S * 0.9);
     type Pt = { p: THREE.Vector3; q: THREE.Quaternion };
-    const rings: { g: THREE.Group; mesh: THREE.InstancedMesh; pts: Pt[]; speed: number }[] = [];
-    rowsY.forEach((y, ri) => {
-      const R = radii[ri], C = 2 * Math.PI * R, W = WORD.w * S;
-      const starts: { at: number; dy: number }[] = [];
-      let pos = Math.random() * C, used = 0;
-      for (;;) {
-        const gap = rand(1.5, 8.5);
-        if (used + W + gap > C) break;
-        starts.push({ at: pos, dy: rand(-0.12, 0.12) });
-        pos += W + gap; used += W + gap;
-      }
-      const cells: [number, number, number][] = [];
-      starts.forEach(({ at, dy }) => WORD.cells.forEach(([x, yy]) => cells.push([at + x * S, yy, dy])));
-      const g = new THREE.Group();
-      g.rotation.y = Math.random() * Math.PI * 2;
-      g.rotation.x = rand(-0.02, 0.02); g.rotation.z = rand(-0.02, 0.02);   // rings not quite parallel
-      tilt.add(g);
-      const mesh = new THREE.InstancedMesh(smallGeo, mat, cells.length);
-      mesh.castShadow = true; mesh.receiveShadow = true;
-      g.add(mesh);
-      const pts = cells.map(([s, yy, dy], i) => {
-        const a = s / R;
-        mesh.setColorAt(i, col.set(COLORS.text));
-        return { p: new THREE.Vector3(R * Math.sin(a), y + dy + yy * S, R * Math.cos(a)), q: new THREE.Quaternion().setFromAxisAngle(up, a) };
-      });
-      rings.push({ g, mesh, pts, speed: (ri % 2 ? -1 : 1) * rand(0.00012, 0.00034) });
+    const slot = C / copies, slack = slot - WORD.w * S;
+    const cells: [number, number, number][] = [];
+    for (let c = 0; c < copies; c++) {
+      const at = c * slot + rand(-0.25, 0.25) * slack, dy = rand(-0.12, 0.12);
+      WORD.cells.forEach(([x, yy]) => cells.push([at + x * S, yy, dy]));
+    }
+    const ringGroup = new THREE.Group();
+    ringGroup.rotation.y = Math.random() * Math.PI * 2;
+    ringGroup.rotation.x = rand(-0.02, 0.02); ringGroup.rotation.z = rand(-0.02, 0.02);
+    tilt.add(ringGroup);
+    const ringMesh = new THREE.InstancedMesh(smallGeo, mat, cells.length);
+    ringMesh.castShadow = true; ringMesh.receiveShadow = true;
+    ringGroup.add(ringMesh);
+    const ringPts: Pt[] = cells.map(([sx, yy, dy], i) => {
+      const a = sx / R;
+      ringMesh.setColorAt(i, col.set(COLORS.text));
+      return { p: new THREE.Vector3(R * Math.sin(a), ringY + dy + yy * S, R * Math.cos(a)), q: new THREE.Quaternion().setFromAxisAngle(up, a) };
     });
+    const ringSpeed = (Math.random() < 0.5 ? -1 : 1) * rand(0.00006, 0.00017);
+    const rings = [{ g: ringGroup, mesh: ringMesh, pts: ringPts, speed: ringSpeed }];
+
+    // Scatter: each voxel gets its own drift direction (mostly outward from the centre), distance, start point
+    // within the scroll and tumble. Positions are a pure function of the scroll amount, so scrolling back
+    // up reassembles everything exactly.
+    type Fly = { d: THREE.Vector3; t: number; ax: THREE.Vector3; spin: number };
+    const randUnit = () => new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+    const mkFly = (out: THREE.Vector3): Fly => {
+      const d = randUnit().addScaledVector(out, 0.9).normalize();
+      d.z *= 0.55;   // keep most of the drift sideways and away, not straight into the camera
+      return { d: d.multiplyScalar(reduceMotion ? 0 : rand(22, 70)), t: rand(0, 0.45), ax: randUnit(), spin: reduceMotion ? 0 : rand(1.5, 6) };
+    };
+    const lifterFly = Array.from({ length: 256 }, (_, i) => mkFly(new THREE.Vector3((i % 16) - 7.5, 7.5 - Math.floor(i / 16), 0).normalize()));
+    const ringFly = ringPts.map((pt) => mkFly(new THREE.Vector3(pt.p.x, 0, pt.p.z).normalize()));
+    const qs = new THREE.Quaternion();
+    const flyAt = (f: Fly, s: number) => Math.min(1, Math.max(0, (s - f.t) / 0.55));   // this voxel's own 0..1
+    const placeScattered = (s: number) => {
+      let i = 0;
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++, i++) {
+        const f = lifterFly[i], k = flyAt(f, s), sc = 1 - k * k * k;
+        if (curFrame[y][x] === "." || sc <= 0.001) { lifter.setMatrixAt(i, zero); continue; }
+        pv.set(x - 7.5, 7.5 - y, 0).addScaledVector(f.d, k * k);
+        qs.setFromAxisAngle(f.ax, f.spin * k);
+        m4.compose(pv, qs, sv.set(sc, sc, sc));
+        lifter.setMatrixAt(i, m4);
+      }
+      lifter.instanceMatrix.needsUpdate = true;
+      ringPts.forEach((pt, j) => {
+        const f = ringFly[j], k = flyAt(f, s), sc = 1 - k * k * k;
+        if (sc <= 0.001) { ringMesh.setMatrixAt(j, zero); return; }
+        pv.copy(pt.p).addScaledVector(f.d, k * k);
+        qs.setFromAxisAngle(f.ax, f.spin * k).multiply(pt.q);
+        m4.compose(pv, qs, sv.set(sc, sc, sc));
+        ringMesh.setMatrixAt(j, m4);
+      });
+      ringMesh.instanceMatrix.needsUpdate = true;
+    };
+    const placeRing = () => {
+      ringPts.forEach((pt, i) => { m4.compose(pt.p, pt.q, sv.set(1, 1, 1)); ringMesh.setMatrixAt(i, m4); });
+      ringMesh.instanceMatrix.needsUpdate = true;
+    };
 
     // Background: slow drifting voxels far behind the scene, with a little parallax.
     const N_DUST = isNarrow ? 40 : 90;
@@ -280,7 +325,7 @@ export default function WeightroomHero({
     const finishBuild = (now: number) => {
       building = false;
       setBuilt(true);
-      rings.forEach((r) => { r.pts.forEach((pt, i) => { m4.compose(pt.p, pt.q, sv.set(1, 1, 1)); r.mesh.setMatrixAt(i, m4); }); r.mesh.instanceMatrix.needsUpdate = true; });
+      placeRing();
       setFrame(FRAMES.rack); si = 0; next = now + 400;
     };
     if (reduceMotion) finishBuild(t0);
@@ -320,18 +365,31 @@ export default function WeightroomHero({
       const halfW = 19, tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
       const dist = Math.min(78, Math.max(54, halfW / (tanV * cam.aspect)));
       cam.position.set(0, LOOK_Y + 1.2, dist);
+      fog.near = dist + 4; fog.far = dist + 58;   // starts just behind the lifter, so only the far side of the ring fades
       cam.lookAt(0, LOOK_Y, 0);
       cam.updateProjectionMatrix();
     };
     const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
 
-    let raf = 0, last = performance.now();
+    let raf = 0, last = performance.now(), wasScattered = false;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(t - last, 100); last = t;
       if (!activeRef.current) return;
+      const s = Math.min(1, Math.max(0, scatterRef.current?.current ?? 0));
+      if (building && s > 0.01) finishBuild(t);   // scrolled away mid build-in: snap to the built state first
       if (building) stepBuild(t);
       else if (!reduceMotion && t > next) { si = (si + 1) % 3; setFrame(seq[si][0]); next = t + seq[si][1]; }
+      if (!building) {
+        if (s > 0) { placeScattered(s); wasScattered = true; }
+        else if (wasScattered) { setFrame(curFrame); placeRing(); wasScattered = false; }
+      }
+      // Fully scattered: nothing casts a shadow any more, so stop drawing the voxels and the shadow pass
+      // (the background voxels keep drifting behind the page).
+      const gone = s >= 0.999;
+      lifter.visible = ringMesh.visible = floor.visible = !gone;
+      renderer.shadowMap.autoUpdate = !gone;
+      floorMat.opacity = 0.32 * (1 - s);
       if (!reduceMotion) {
         rings.forEach((r) => (r.g.rotation.y += r.speed * dt));
         world.position.y = Math.sin(t * 0.0012) * 0.3;
