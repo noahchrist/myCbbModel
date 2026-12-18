@@ -1,0 +1,158 @@
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+// ---- /slate/{date}
+
+export interface TeamSide {
+  kpid: number | null;
+  name: string;
+  full_name: string;
+  rank: number | null; // KenPom overall rank (by adjusted efficiency margin)
+  score: number | null;
+}
+
+export interface GameResult {
+  margin: number; // home - away
+  total: number;
+  cover: 'home' | 'away' | 'push' | null;
+  ou: 'over' | 'under' | 'push' | null;
+}
+
+export type GameStatus = 'upcoming' | 'live' | 'pending' | 'unscored' | 'final';
+
+export interface GameSummary {
+  game_id: string;
+  commence_time: string; // UTC
+  status: GameStatus;
+  away: TeamSide;
+  home: TeamSide;
+  spread: number | null; // consensus (median) home spread
+  total: number | null;
+  n_books: number;
+  fanduel_spread: number | null;
+  result: GameResult | null;
+}
+
+export interface Slate {
+  date: string;
+  today: string;
+  kenpom_snapshot: string | null;
+  season_first: string | null;
+  season_last: string | null;
+  games: GameSummary[];
+}
+
+// ---- /pregame/{game_id}
+
+export interface StatCell { value: number; rank: number; pct: number }
+
+export interface KenpomStat {
+  key: string;
+  label: string;
+  group: string;
+  direction: 1 | -1 | 0;
+  away: StatCell | null;
+  home: StatCell | null;
+}
+
+export interface LogEntry {
+  game_id: string;
+  commence_time: string;
+  game_date: string;
+  home: boolean;
+  opponent: string;
+  pts: number;
+  opp_pts: number;
+  margin: number;
+  total: number;
+  spread: number | null; // the team's own spread (-12 = 12-point favourite)
+  line_total: number | null;
+  cover_margin: number | null;
+  ats: 'W' | 'L' | 'P' | null;
+  total_vs_line: number | null;
+  ou: 'O' | 'U' | 'P' | null;
+  kp_snapshot?: string;
+  adjO?: number;
+  adjO_pct?: number;
+  adjO_rank?: number;
+  adjD?: number;
+  adjD_pct?: number;
+  adjD_rank?: number;
+}
+
+export interface RecordBlock {
+  games: number;
+  wins: number;
+  losses: number;
+  ats: { W: number; L: number; P: number };
+  ou: { O: number; U: number; P: number };
+  avg_margin: number | null;
+  avg_cover_margin: number | null;
+  avg_pts: number | null;
+  avg_opp_pts: number | null;
+  avg_total: number | null;
+  avg_total_vs_line: number | null;
+}
+
+export interface TeamAnalysis {
+  recent: LogEntry[];
+  records: { season: RecordBlock; last10: RecordBlock };
+}
+
+export interface BookLine {
+  book: string;
+  name: string;
+  open_spread: number | null;
+  spread: number | null;
+  home_spread_price: number | null;
+  away_spread_price: number | null;
+  open_total: number | null;
+  total: number | null;
+  over_price: number | null;
+  under_price: number | null;
+  updated: string;
+}
+
+export interface MovementPoint {
+  t: string;
+  mean_spread: number | null;
+  mean_total: number | null;
+  n_books: number;
+  fanduel_spread: number | null;
+  fanduel_total: number | null;
+  draftkings_spread: number | null;
+  draftkings_total: number | null;
+}
+
+export interface Pregame {
+  game: GameSummary;
+  kenpom: { snapshot: string | null; data_through: string | null; n_teams: number; stats: KenpomStat[] };
+  teams: { away: TeamAnalysis; home: TeamAnalysis };
+  books: BookLine[];
+  movement: MovementPoint[];
+  generated_at: string;
+}
+
+export const getJSON = async <T,>(path: string, signal?: AbortSignal): Promise<T> => {
+  const res = await fetch(`${API_URL}${path}`, { signal });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
+};
+
+// ---- formatting
+
+/** +3.5 / -7 / PK */
+export const fmtSpread = (s: number | null | undefined) => {
+  if (s === null || s === undefined) return '–';
+  if (s === 0) return 'PK';
+  const v = Number.isInteger(s * 2) ? s : Math.round(s * 100) / 100;
+  return s > 0 ? `+${v}` : `${v}`;
+};
+
+export const fmtNum = (n: number | null | undefined, digits = 1) =>
+  n === null || n === undefined ? '–' : Number(n.toFixed(digits)).toString();
+
+export const fmtSigned = (n: number | null | undefined, digits = 1) =>
+  n === null || n === undefined ? '–' : `${n > 0 ? '+' : ''}${Number(n.toFixed(digits))}`;
+
+export const fmtPrice = (p: number | null | undefined) =>
+  p === null || p === undefined ? '' : p > 0 ? `+${p}` : `${p}`;
