@@ -29,6 +29,7 @@ app = FastAPI()
 
 origins = [
     "http://localhost:5173",
+    "http://localhost:5174",  # second local worktree (models-tab session)
     "https://weightroom.io",
     "https://www.weightroom.io",
 ]
