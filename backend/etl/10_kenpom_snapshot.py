@@ -129,6 +129,8 @@ def build_rows(payload):
             "threesRate": misc.get("F3GRate"),
             "oppThreesPct": misc.get("OppFG3Pct"),
             "oppThreesRate": misc.get("OppF3GRate"),
+            "aplOff": ratings.get("APL_Off"),
+            "aplDef": ratings.get("APL_Def"),
         })
     return rows, skipped
 

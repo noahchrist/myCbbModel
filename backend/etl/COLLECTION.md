@@ -6,7 +6,7 @@ Everything is stored in UTC. `SEASON` is hardcoded in `common.py` (KenPom `y` va
 
 | table | key | notes |
 |---|---|---|
-| `kenpom_raw` | season, snapshot_date, kpid | raw stats; same-day re-run replaces that day |
+| `kenpom_raw` | season, snapshot_date, kpid | raw stats (columns = `KENPOM_STATS` in `common.py`; a column added there is added to both kenpom tables on the next connect); same-day re-run replaces that day. `aplOff` / `aplDef` = average possession length in seconds (from `ratings`), collected from 2026-12-18 and backfilled for every earlier snapshot from the raw payloads |
 | `kenpom_norm` | season, snapshot_date, kpid | z-scores of the above (old ETL's method) |
 | `games` | game_id | identity from odds feed; final score written once |
 | `odds_lines` | game_id, book, pulled_at | one row per game + book + pull; append-only, change-only per book (a row only when that book's line changed); pre-game lines only. First row ≈ opening line seen, last row before tip ≈ closing line. An all-null row = the book took the game off the board. `last_update` is the book's own quote time; `book` is the Odds API key |
@@ -22,6 +22,9 @@ FanDuel/DraftKings history starts 2026-11-01; the other six start when the multi
 - `10_kenpom_snapshot.py` — 5 KenPom calls (teams + 4 bulk endpoints, 4s apart); a per-team loop trips
   KenPom's rate limit (HTTP 429). Honors `Retry-After` up to 120s, otherwise fails. Writes nothing unless
   >=95% of teams return data. `data_through` records KenPom's "DataThrough" (preseason: "Beginning of season").
+- `backfill_kenpom_apl.py [--dry-run]` — one-off: fills `aplOff` / `aplDef` for existing snapshots from the
+  raw payload each was built from (matched by `loaded_at` = the payload's timestamp). Writes only those two columns; re-runnable.
+  Pattern for backfilling any other field that was in the KenPom responses but not stored.
 - `20_odds_snapshot.py --mode odds` — spreads+totals (h2h dropped) for all `BOOKS`, 2 credits per pull (the API bills each group of up to 10 `bookmakers` as one region, so an 11th book doubles the cost; the run warns if a pull costs more than 2), every 15 min via `run_odds.sh` (own lock; skips if a pull is still running). `--mode scores` — last 3 days of scores, 2 credits, once daily. `--mode live-scores` — runs after every odds pull, but calls the API (last 1 day of scores, 2 credits) only while some game tipped 100 min–8 h ago and still has no score; otherwise it exits without a call, a log line or an `etl_runs` row (`etl_runs.script = '20_live_scores'` when it does pull). It also stands down below 100 credits. `--key-env THEODDS_API_KEY_FREE` runs against the free key for tests. The odds job pauses itself when the previous run reported <100 credits left, so scores keep working.
 - `run_daily.sh` — KenPom then scores under `flock`; non-zero exit if either failed.
 - `run_odds.sh` — the 15-minute job: odds, then live-scores (a failure in one doesn't skip the other; non-zero exit if either failed).
