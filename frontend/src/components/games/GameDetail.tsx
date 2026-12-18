@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Pregame, GameSummary } from '../../lib/api';
-import { getJSON, fmtSpread, fmtPrice } from '../../lib/api';
-import { centralDay, formatDateTime } from '../../lib/time';
+import { getJSON } from '../../lib/api';
+import { centralDay } from '../../lib/time';
 import { TotalsChart, AtsChart, MovementChart, KenpomTrendChart, C } from './charts';
 import { KenpomTable, RecordsTable } from './StatTables';
 import HelpTip from './HelpTip';
@@ -99,33 +99,9 @@ const GameDetail = ({ game }: { game: GameSummary }) => {
       </Section>
 
       <Section title="Line movement"
-        note={`FanDuel, DraftKings and the mean of all ${data.books.length} books we track, from the first line we saw to tip. Times are Central.`}>
-        <MovementChart points={data.movement} homeName={home} />
-        {data.books.length > 0 && (
-          <div className="table-wrap">
-            <table className="books-table">
-              <thead>
-                <tr>
-                  <th>Book</th>
-                  <th>{home} spread<br /><span className="muted">open → {g.status === 'final' ? 'close' : 'now'}</span></th>
-                  <th>Total<br /><span className="muted">open → {g.status === 'final' ? 'close' : 'now'}</span></th>
-                  <th className="hide-sm">Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.books.map(b => (
-                  <tr key={b.book}>
-                    <th scope="row">{b.name}</th>
-                    <td>{fmtSpread(b.open_spread)} → <b>{fmtSpread(b.spread)}</b>
-                      {b.home_spread_price != null && <span className="muted"> ({fmtPrice(b.home_spread_price)})</span>}</td>
-                    <td>{b.open_total ?? '–'} → <b>{b.total ?? '–'}</b></td>
-                    <td className="muted hide-sm">{formatDateTime(b.updated)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        note={`The mean line across the ${data.books.length} books we track, from the first line we saw to ${g.status === 'upcoming' ? 'now' : 'tip-off'}. Times are Central.`}>
+        <MovementChart points={data.movement} homeName={home}
+          endAt={Math.min(Date.now(), Date.parse(g.commence_time))} />
       </Section>
 
 

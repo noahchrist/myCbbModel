@@ -5,15 +5,13 @@ import {
 } from 'recharts';
 import type { LogEntry, MovementPoint } from '../../lib/api';
 import { fmtSpread, fmtSigned } from '../../lib/api';
-import { formatMonthDay, formatDateTime, formatDayShort, centralDay, TZ } from '../../lib/time';
+import { formatMonthDay, formatDateTime, formatDayShort, TZ } from '../../lib/time';
 
 // Series colours (mirrors the CSS variables; checked with the dataviz palette validator:
-// away/home and FanDuel/DraftKings pairs pass colour-blind separation on white).
+// the away/home pair passes colour-blind separation on white).
 export const C = {
   away: '#E0703F',
   home: '#006B40',
-  fanduel: '#2F6DB5',
-  draftkings: '#B8860B',
   ink: '#2B2A28',
   fill: '#DCD4C7',
   grid: '#ECE6DC',
@@ -195,22 +193,80 @@ export const AtsChart = ({ entries, color, upcoming, upcomingSpread }: {
 
 // ------------------------------------------------------------------ line movement
 
-const timeTick = (ms: number) =>
-  new Date(ms).toLocaleString('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric', hour: 'numeric' });
+const HOUR = 3_600_000;
+const centralHour = (ms: number) =>
+  Number(new Date(ms).toLocaleString('en-US', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }));
 
-export const MovementChart = ({ points, homeName }: { points: MovementPoint[]; homeName: string }) => {
+/**
+ * Evenly spaced time ticks on clean Central-time hour marks (every 1, 2, 3, 4, 6, 8, 12 h, or whole days),
+ * with the step chosen so the span splits into at most `maxSteps` intervals. The domain runs from the
+ * last mark at or before `start` to the first mark at or after `end`.
+ */
+export const hourTicks = (start: number, end: number, maxSteps: number) => {
+  const span = Math.max(end - start, HOUR) / HOUR;
+  const step = [1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168].find(h => span / h <= maxSteps) ?? 168;
+  const onMark = (ms: number) => {
+    const h = centralHour(ms);
+    // whole-day steps sit on Central midnight; multi-day steps count days from the epoch
+    return step <= 24 ? h % step === 0 : h === 0 && Math.round(ms / (24 * HOUR)) % (step / 24) === 0;
+  };
+  // Central offsets are whole hours, so UTC hour boundaries are Central hour boundaries
+  let t0 = Math.floor(start / HOUR) * HOUR;
+  while (!onMark(t0)) t0 -= HOUR;
+  const ticks = [t0];
+  while (ticks[ticks.length - 1] < end) {
+    let t = ticks[ticks.length - 1] + step * HOUR;
+    // a DST change shifts Central marks by an hour: nudge back onto the mark
+    if (!onMark(t)) t = onMark(t - HOUR) ? t - HOUR : onMark(t + HOUR) ? t + HOUR : t;
+    ticks.push(t);
+  }
+  return { ticks, step };
+};
+
+/** Evenly spaced value ticks (0.5, 1, 2, 2.5, 5 or 10 apart) with a little room above and below the data. */
+export const valueTicks = (min: number, max: number, maxSteps = 6) => {
+  for (const step of [0.5, 1, 2, 2.5, 5, 10, 20]) {
+    let lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+    if (lo === min) lo -= step;
+    if (hi === max) hi += step;
+    if ((hi - lo) / step <= maxSteps) {
+      const ticks: number[] = [];
+      for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 10) / 10);
+      return ticks;
+    }
+  }
+  return [Math.floor(min), Math.ceil(max)];
+};
+
+/**
+ * The mean line across all books over time, as a step line from the first line we saw to `endAt` (tip-off
+ * for a game that has started, else now). Both axes use evenly spaced ticks: clean hour marks and round
+ * spread / total values, independent of when the line moved.
+ */
+export const MovementChart = ({ points, homeName, endAt }: { points: MovementPoint[]; homeName: string; endAt: number }) => {
   const [market, setMarket] = useState<'spread' | 'total'>('spread');
-  if (points.length < 2) return <Empty text="Not enough line history yet" />;
-  const data = points.map(p => ({
-    ...p,
-    ms: Date.parse(p.t),
-    fanduel: market === 'spread' ? p.fanduel_spread : p.fanduel_total,
-    draftkings: market === 'spread' ? p.draftkings_spread : p.draftkings_total,
-    mean: market === 'spread' ? p.mean_spread : p.mean_total,
-  }));
-  const vals = data.flatMap(d => [d.fanduel, d.draftkings, d.mean]).filter((v): v is number => v != null);
-  const lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1);
-  const days = new Set(data.map(d => centralDay(d.t))).size;
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
+  const key = market === 'spread' ? 'mean_spread' : 'mean_total';
+  const series = points
+    .map(p => ({ ms: Date.parse(p.t), t: p.t, mean: p[key], n_books: p.n_books }))
+    .filter(d => d.mean != null);
+  if (series.length < 2) return <Empty text="Not enough line history yet" />;
+  // carry the last line through to tip / now, so the line spans the whole window
+  const last = series[series.length - 1];
+  const data = endAt > last.ms ? [...series, { ...last, ms: endAt, t: new Date(endAt).toISOString() }] : series;
+
+  const { ticks: xTicks, step } = hourTicks(data[0].ms, data[data.length - 1].ms, narrow ? 4 : 8);
+  const vals = data.map(d => d.mean as number);
+  const yTicks = valueTicks(Math.min(...vals), Math.max(...vals), narrow ? 5 : 6);
+  // Hour marks read "4 PM"; the date appears on the first mark and at each midnight ("12/17").
+  const xLabel = (ms: number) => {
+    const d = new Date(ms);
+    const date = d.toLocaleDateString('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric' });
+    if (step >= 24 || centralHour(ms) === 0) return date;
+    const hour = d.toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric' });
+    return ms === xTicks[0] ? `${date} ${hour}` : hour;
+  };
+  const f = market === 'spread' ? fmtSpread : (v: number | null) => (v == null ? '–' : `${v}`);
   return (
     <div>
       <div className="seg" role="group" aria-label="Market">
@@ -220,38 +276,25 @@ export const MovementChart = ({ points, homeName }: { points: MovementPoint[]; h
           {market === 'spread' ? `${homeName} spread (negative = ${homeName} favored)` : 'Game total'}
         </span>
       </div>
-      <ChartLegend items={[
-        { label: 'FanDuel', color: C.fanduel, kind: 'line' },
-        { label: 'DraftKings', color: C.draftkings, kind: 'line' },
-        { label: 'Mean of all books', color: C.ink, kind: 'dash' },
-      ]} />
       <ResponsiveContainer width="100%" height={250}>
-        <LineChart data={data} margin={{ top: 10, right: 12, bottom: 4, left: -8 }}>
-          <CartesianGrid vertical={false} stroke={C.grid} />
-          <XAxis dataKey="ms" type="number" scale="time" domain={['dataMin', 'dataMax']} {...axisProps}
-            tickFormatter={days > 1 ? timeTick : (ms: number) =>
-              new Date(ms).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric' })}
-            minTickGap={40} />
-          <YAxis {...axisProps} domain={[lo, hi]} allowDecimals width={44}
-            tickFormatter={v => (market === 'spread' && v > 0 ? `+${v}` : `${v}`)} />
+        <LineChart data={data} margin={{ top: 14, right: 22, bottom: 4, left: -8 }}>
+          <CartesianGrid stroke={C.grid} />
+          <XAxis dataKey="ms" type="number" scale="time" domain={[xTicks[0], xTicks[xTicks.length - 1]]}
+            ticks={xTicks} interval={0} tickFormatter={xLabel} {...axisProps} />
+          <YAxis {...axisProps} domain={[yTicks[0], yTicks[yTicks.length - 1]]} ticks={yTicks} interval={0}
+            allowDecimals width={44} tickFormatter={v => (market === 'spread' && v > 0 ? `+${v}` : `${v}`)} />
           <Tooltip content={({ active, payload }) => {
             if (!active || !payload?.length) return null;
             const r: any = payload[0].payload;
-            const f = market === 'spread' ? fmtSpread : (v: number | null) => (v == null ? '–' : `${v}`);
             return (
               <TipBox>
                 <b>{formatDateTime(r.t)}</b><br />
-                FanDuel {f(r.fanduel)} · DraftKings {f(r.draftkings)}<br />
                 Mean of {r.n_books} book{r.n_books === 1 ? '' : 's'}: <b>{f(r.mean)}</b>
               </TipBox>
             );
           }} />
-          <Line type="stepAfter" dataKey="fanduel" name="FanDuel" stroke={C.fanduel} strokeWidth={2}
-            dot={false} connectNulls={false} isAnimationActive={false} />
-          <Line type="stepAfter" dataKey="draftkings" name="DraftKings" stroke={C.draftkings} strokeWidth={2}
-            dot={false} connectNulls={false} isAnimationActive={false} />
           <Line type="stepAfter" dataKey="mean" name="Mean of all books" stroke={C.ink} strokeWidth={2.5}
-            strokeDasharray="6 3" dot={false} isAnimationActive={false} />
+            dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>

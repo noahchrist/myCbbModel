@@ -611,14 +611,14 @@
 
 .table-wrap { overflow-x: auto; }
 
-.cmp-table, .books-table {
+.cmp-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
 
-.cmp-table th, .cmp-table td, .books-table th, .books-table td {
+.cmp-table th, .cmp-table td {
   padding: 0.35rem 0.5rem;
   border-bottom: 1px solid var(--chart-grid);
 }
@@ -655,9 +655,6 @@
   border-bottom: none !important;
 }
 
-.books-table { margin-top: 0.75rem; }
-.books-table thead th { text-align: left; font-weight: 400; color: var(--text-secondary); font-size: 0.78rem; line-height: 1.3; }
-.books-table tbody th { text-align: left; font-weight: 700; }
 
 .chart-legend {
   display: flex;
@@ -682,7 +679,6 @@
 .gd, .gd-section, .gd-two > div { min-width: 0; }
 
 @media (max-width: 768px) {
-  .hide-sm { display: none; }
   .gd-section .seg-note { flex-basis: 100%; }
 }
 
