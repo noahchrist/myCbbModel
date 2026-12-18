@@ -26,8 +26,8 @@ const Cell = ({ cell, stat }: { cell: StatCell | null; stat: KenpomStat }) => (
   </td>
 );
 
-export const KenpomTable = ({ stats, awayName, homeName, nTeams, snapshot }: {
-  stats: KenpomStat[]; awayName: string; homeName: string; nTeams: number; snapshot: string | null;
+export const KenpomTable = ({ stats, awayName, homeName }: {
+  stats: KenpomStat[]; awayName: string; homeName: string;
 }) => {
   const groups = [...new Set(stats.map(s => s.group))];
   return (
@@ -51,10 +51,6 @@ export const KenpomTable = ({ stats, awayName, homeName, nTeams, snapshot }: {
           </tbody>
         ))}
       </table>
-      <p className="table-note">
-        KenPom as of the morning of the game{snapshot ? ` (${snapshot})` : ''}. # = rank of {nTeams};
-        green = better than the league median, red = worse; ↓ = lower is better. Tempo is not shaded.
-      </p>
     </div>
   );
 };
@@ -100,10 +96,6 @@ export const RecordsTable = ({ away, home, awayName, homeName }: {
           ))}
         </tbody>
       </table>
-      <p className="table-note">
-        Games with a betting line only (games against non-D1 teams are not included).
-        Lines are the consensus closing line (the number most of our books closed on).
-      </p>
     </div>
   );
 };

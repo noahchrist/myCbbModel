@@ -330,145 +330,166 @@
 
 .seg-note { font-size: 0.8rem; color: var(--text-muted); }
 
-.btn.icon { padding: 0.5rem 0.8rem; font-size: 1rem; }
 
-/* ---------------------------------------------------------------- games list */
+/* ---------------------------------------------------------------- landing: games panel (SlatePanel) */
 
-.games-page { padding-top: 1.5rem; }
-
-.games-toolbar {
+.sp-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.1rem;
+}
+.sp-daynav { display: flex; align-items: center; gap: 0.5rem; }
+
+.sp-icon, .sp-pill, .sp-seg button {
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.sp-icon { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+.sp-pill { padding: 0.35rem 0.9rem; border-radius: 999px; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.sp-icon:hover, .sp-pill:hover, .sp-seg button:hover { border-color: #fff; background: rgba(255, 255, 255, 0.1); }
+.sp-icon:focus-visible, .sp-pill:focus-visible, .sp-seg button:focus-visible, .sp-day-btn:focus-visible, .sp-main:focus-visible {
+  outline: 2px dashed #fff;
+  outline-offset: 2px;
 }
 
-.day-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.day-title { min-width: 15rem; text-align: center; }
-.day-title h1 { font-size: 1.35rem; color: var(--secondary); line-height: 1.2; }
-.day-title .muted { font-size: 0.8rem; }
-
-.games-head, .gr-main {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.1fr) 1.5rem;
-  gap: 1rem;
-  align-items: center;
-}
-
-.games-head {
-  padding: 0 1rem 0.4rem;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-}
-
-.games-list {
-  list-style: none;
+/* the day title opens the browser's date picker (a hidden <input type=date> anchored under it) */
+.sp-day { position: relative; }
+.sp-day-btn {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-}
-
-.game-row {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  align-items: center;
+  min-width: 15rem;
+  padding: 0.3rem 0.75rem;
+  border: 0;
   border-radius: 10px;
-  overflow: hidden;
-  transition: box-shadow 0.15s, border-color 0.15s;
-}
-
-.game-row:hover { border-color: #CFC5B5; }
-
-.game-row.open {
-  border-color: var(--primary);
-  box-shadow: var(--shadow-lg);
-}
-
-.gr-main {
-  width: 100%;
-  padding: 0.85rem 1rem;
-  border: none;
   background: none;
+  color: #fff;
   font: inherit;
-  color: inherit;
-  text-align: left;
   cursor: pointer;
 }
+.sp-day-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.sp-day-title { font-size: 1.2rem; line-height: 1.25; }
+.sp-day-sub { font-size: 0.78rem; color: rgba(255, 255, 255, 0.7); }
+.sp-day-input { position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
-.game-row.open .gr-main { background: var(--primary-tint); }
+.sp-seg { display: inline-flex; gap: 0.4rem; }
+.sp-seg button { padding: 0.4rem 0.9rem; border-radius: 999px; font-size: 0.85rem; }
+.sp-seg button[aria-pressed='true'] { border-color: #fff; background: #fff; color: var(--lp-green); }
 
-.gr-time { font-weight: 700; color: var(--text-secondary); }
-
-.gr-teams { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
-
-.gr-team {
-  display: flex;
+.sp-head, .sp-main {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.1fr) 1.25rem;
+  gap: 1rem;
   align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
 }
+.sp-head {
+  padding: 0 0.75rem 0.45rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.65);
+}
+.sp-dim { color: rgba(255, 255, 255, 0.45); text-transform: none; letter-spacing: 0; }
 
-.gr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gr-team.won .gr-name, .gr-team.won .gr-score { font-weight: 700; color: var(--secondary); }
-.gr-at { color: var(--text-muted); margin-right: -0.25rem; }
-.gr-score { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sp-list { list-style: none; margin: 0; padding: 0; }
+.sp-row { min-width: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
+.sp-row:last-child { border-bottom: 0; }
+.sp-main {
+  width: 100%;
+  padding: 0.8rem 0.75rem;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.sp-main:hover { background: rgba(255, 255, 255, 0.08); }
+.sp-row.open .sp-main { background: rgba(255, 255, 255, 0.14); border-radius: 10px 10px 0 0; }
 
-.rank {
+.sp-time { font-size: 0.9rem; color: rgba(255, 255, 255, 0.8); }
+.sp-teams { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sp-team { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.sp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-at { color: rgba(255, 255, 255, 0.6); }
+.sp-score { margin-left: auto; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.8); }
+.sp-team.won .sp-name, .sp-team.won .sp-score { font-weight: 700; color: #fff; }
+.sp-rank {
+  flex: none;
   display: inline-block;
-  min-width: 2.1rem;
+  min-width: 1.9rem;
+  padding: 0 0.3rem;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 0.72rem;
   text-align: center;
-  font-size: 0.72rem;
-  padding: 0.05rem 0.3rem;
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--text-secondary);
 }
+.sp-rank.top { background: var(--primary); }
+.sp-rank.empty { background: none; }
 
-.rank.top { background: var(--secondary); color: #fff; }
+.sp-line { display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums; min-width: 0; }
+.sp-spread { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-total { font-size: 0.88rem; color: rgba(255, 255, 255, 0.7); }
 
-.gr-line { display: flex; flex-direction: column; gap: 0.15rem; font-variant-numeric: tabular-nums; }
-.gr-spread { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gr-total { color: var(--text-secondary); font-size: 0.9rem; }
+.sp-status { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; }
+.sp-label { color: rgba(255, 255, 255, 0.75); }
+.sp-label.live { color: #FFC2A6; font-weight: 700; }
+.sp-status.final .sp-label { color: #fff; font-weight: 700; }
+.sp-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.sp-badge { padding: 0.05rem 0.45rem; border-radius: 4px; background: rgba(255, 255, 255, 0.14); font-size: 0.72rem; white-space: nowrap; }
 
-.gr-status { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; }
-.gr-label { color: var(--text-secondary); }
-.gr-label.live { color: var(--primary-dark); font-weight: 700; }
-.gr-status.final .gr-label { font-weight: 700; color: var(--text-primary); }
-.gr-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.sp-chevron { display: grid; place-items: center; color: rgba(255, 255, 255, 0.7); transition: transform 0.25s ease; }
+.sp-row.open .sp-chevron { transform: rotate(180deg); }
 
-.badge {
-  font-size: 0.72rem;
-  padding: 0.05rem 0.45rem;
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  white-space: nowrap;
+/* the expanded analysis: a light card under the row (the charts' colours are tuned for a light background) */
+.sp-detail {
+  min-width: 0;
+  margin-bottom: 0.9rem;
+  border-radius: 0 0 12px 12px;
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 14px 30px rgba(4, 36, 21, 0.3);
+  overflow: hidden;
+  animation: sp-open 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-
-.gr-chevron { color: var(--text-muted); text-align: right; }
+.sp-detail .gd { border-top: 0; }
+@keyframes sp-open { from { opacity: 0; transform: translateY(-8px); } }
 
 @media (max-width: 768px) {
-  .games-head { display: none; }
-  .gr-main {
+  .sp-toolbar { flex-direction: column; align-items: stretch; }
+  .sp-daynav { justify-content: space-between; }
+  .sp-day { flex: 1; }
+  .sp-day-btn { min-width: 0; width: 100%; }
+  .sp-day-title { font-size: 1rem; }
+  .sp-seg { justify-content: center; }
+  .sp-head { display: none; }
+  .sp-main {
     grid-template-columns: 4.2rem minmax(0, 1fr) auto;
     grid-template-areas: "time teams chev" "time line chev" "time status chev";
     row-gap: 0.4rem;
+    padding: 0.75rem 0.5rem;
   }
-  .gr-time { grid-area: time; align-self: start; font-size: 0.85rem; }
-  .gr-teams { grid-area: teams; }
-  .gr-line { grid-area: line; flex-direction: row; gap: 0.75rem; }
-  .gr-status { grid-area: status; }
-  .gr-chevron { grid-area: chev; }
-  .day-title { min-width: 0; flex: 1; }
-  .day-title h1 { font-size: 1.05rem; }
+  .sp-time { grid-area: time; align-self: start; font-size: 0.85rem; }
+  .sp-teams { grid-area: teams; }
+  .sp-line { grid-area: line; flex-direction: row; gap: 0.75rem; }
+  .sp-status { grid-area: status; }
+  .sp-chevron { grid-area: chev; }
+  .lp-panel.sp { padding-left: 10px; padding-right: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-detail { animation: none; }
+  .sp-chevron { transition: none; }
 }
 
 /* ---------------------------------------------------------------- game detail */
@@ -484,13 +505,62 @@
 .gd-section { padding-top: 1.25rem; }
 .gd-section + .gd-section { border-top: 1px dashed var(--border); margin-top: 1.25rem; }
 
+.gd-section { position: relative; }
 .gd-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   font-size: 1.05rem;
   color: var(--secondary);
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.6rem;
 }
 
-.gd-note { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.75rem; max-width: 90ch; }
+/* "?" next to a section title (HelpTip): the description pops up on hover / tap */
+.help { position: relative; display: inline-flex; }
+.help-btn {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.7rem;
+  line-height: 1;
+  cursor: help;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.help-btn:hover, .help-btn[aria-expanded='true'] { border-color: var(--secondary); background: var(--secondary); color: #fff; }
+.help-btn:focus-visible { outline: 2px dashed var(--secondary); outline-offset: 2px; }
+.help-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -10px;
+  z-index: 20;
+  width: max-content;
+  max-width: min(360px, 80vw);
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+}
+.help-pop[hidden] { display: none; }
+.help-pop p { margin: 0; }
+.help-pop p + p { margin-top: 0.5rem; }
+/* narrow screens: anchor the pop-up to the section's width, so it can't run off the right edge */
+@media (max-width: 600px) {
+  .help { position: static; }
+  .help-pop { top: 2.9rem; left: 0; right: 0; width: auto; max-width: none; }
+}
 
 .gd-two {
   display: grid;
@@ -585,8 +655,6 @@
   border-bottom: none !important;
 }
 
-.table-note { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem; }
-
 .books-table { margin-top: 0.75rem; }
 .books-table thead th { text-align: left; font-weight: 400; color: var(--text-secondary); font-size: 0.78rem; line-height: 1.3; }
 .books-table tbody th { text-align: left; font-weight: 700; }
@@ -611,12 +679,9 @@
 .cmp-table .stat-name .lower { color: var(--text-muted); }
 
 /* Let charts shrink inside grid/flex cells instead of widening the page. */
-.gd, .gd-section, .gd-two > div, .games-list, .game-row { min-width: 0; }
-.games-page { overflow-x: hidden; }
+.gd, .gd-section, .gd-two > div { min-width: 0; }
 
 @media (max-width: 768px) {
-  .games-toolbar { flex-direction: column; align-items: stretch; }
-  .day-nav { flex-wrap: wrap; }
   .hide-sm { display: none; }
   .gd-section .seg-note { flex-basis: 100%; }
 }

@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import type { GameSummary, Slate } from '../lib/api';
-import { getJSON, fmtSpread, fmtNum } from '../lib/api';
-import { formatDayLong, formatTime, zoneLabel } from '../lib/time';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { todayCentral } from '../lib/time';
+import SlatePanel from '../components/games/SlatePanel';
 
 // three.js is large: load it only on this page.
 const WeightroomHero = lazy(() => import('../components/WeightroomHero'));
@@ -10,50 +9,6 @@ const WeightroomHero = lazy(() => import('../components/WeightroomHero'));
 type Tab = 'games' | 'models';
 const BAR_H = 56;                   // docked bar height (px), matches .lp-bar in games.css
 const DOCK_FROM = 120, DOCK_TO = 8; // head's distance from the top (px) where docking starts / completes
-
-const spreadLabel = (g: GameSummary) => {
-  if (g.spread === null) return '–';
-  if (g.spread === 0) return 'PK';
-  return `${g.spread < 0 ? g.home.name : g.away.name} ${fmtSpread(-Math.abs(g.spread))}`;
-};
-
-const GamesPanel = ({ slate, error }: { slate: Slate | null; error: boolean }) => {
-  const games = slate?.games ?? [];
-  return (
-    <div className="lp-panel">
-      <p className="lp-panel-desc">Detailed pre-game analysis</p>
-      <div className="lp-slate-head">
-        <span>{slate ? formatDayLong(slate.date) : 'Today'}</span>
-        <span>{games.length ? `${games.length} game${games.length === 1 ? '' : 's'} · times in ${zoneLabel(games[0].commence_time)}` : ''}</span>
-      </div>
-      {error ? (
-        <p className="lp-empty">Couldn't load today's games.</p>
-      ) : !slate ? (
-        <p className="lp-empty">Loading today's games…</p>
-      ) : !games.length ? (
-        <p className="lp-empty">No games today. <Link to="/games">Browse other days →</Link></p>
-      ) : (
-        <ul className="lp-games">
-          {games.map((g) => (
-            <li key={g.game_id}>
-              <Link to={`/games?game=${encodeURIComponent(g.game_id)}`} className="lp-game">
-                <span className="lp-time">{g.status === 'live' ? 'Live' : g.status === 'upcoming' ? formatTime(g.commence_time) : 'Final'}</span>
-                <span className="lp-teams">
-                  <span>{g.away.rank !== null && <b>{g.away.rank}</b>}{g.away.name}</span>
-                  <span>{g.home.rank !== null && <b>{g.home.rank}</b>}@ {g.home.name}</span>
-                </span>
-                <span className="lp-line">
-                  <span>{spreadLabel(g)}</span>
-                  <span className="lp-ou">O/U {g.total === null ? '–' : fmtNum(g.total)}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-};
 
 const MODEL_TILES = [
   { to: '/models/mine', title: 'Build a model', body: 'Weight the KenPom stats you trust and fit a model. Log in to save it.' },
@@ -114,9 +69,22 @@ const LandingPage = () => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [docked, setDocked] = useState(false);
   const scatter = useRef(0);
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const today = todayCentral();
+  const dateParam = params.get('date');
+  const day = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
+  const openId = params.get('game');
+  const topOnly = params.get('filter') === 'top50';
   const [tab, setTab] = useState<Tab>('games');
-  const [slate, setSlate] = useState<Slate | null>(null);
-  const [slateError, setSlateError] = useState(false);
+
+  // Games state lives in the URL (?date=&filter=&game=), so a game can be linked and Back works for days.
+  const setParam = (k: string, v: string | null, push = false) => {
+    const p = new URLSearchParams(params);
+    if (v === null) p.delete(k); else p.set(k, v);
+    if (k === 'date') p.delete('game');
+    setParams(p, { replace: !push, preventScrollReset: true });
+  };
 
   // Scroll progress 0→1 over the first screen drives the hero's fade (a CSS variable, no re-render).
   useEffect(() => {
@@ -147,11 +115,19 @@ const LandingPage = () => {
     };
   }, []);
 
-  useEffect(() => {
-    const ctrl = new AbortController();
-    getJSON<Slate>('/slate/today', ctrl.signal).then(setSlate).catch((e) => { if (e.name !== 'AbortError') setSlateError(true); });
-    return () => ctrl.abort();
-  }, []);
+  // Arriving on a link to a day or the filter (or from an old /games URL or the site header): skip the hero
+  // and go to the games once they have loaded, when the page is long enough to scroll there. A linked game
+  // (?game=) scrolls its own row into view instead.
+  const pendingScroll = useRef(
+    !params.has('game') &&
+    (params.has('date') || params.has('filter') || !!(location.state as { toGames?: boolean } | null)?.toGames),
+  );
+  const onSlateLoaded = () => {
+    if (!pendingScroll.current) return;
+    pendingScroll.current = false;
+    const vp = viewportRef.current;
+    if (vp) window.scrollTo({ top: window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12 });
+  };
 
   const scrollDown = () => sectionRef.current?.scrollIntoView({ behavior: 'smooth' });
   // Switching from the top bar deep in a long list: bring the top of the other panel into view.
@@ -199,7 +175,11 @@ const LandingPage = () => {
           <div className="lp-viewport reveal" ref={viewportRef} style={{ '--d': '220ms' } as React.CSSProperties}>
             <div className="lp-track" data-tab={tab}>
               <div id="lp-games" role="tabpanel" aria-labelledby="lp-tab-games" aria-hidden={tab !== 'games'} inert={tab !== 'games'}>
-                <GamesPanel slate={slate} error={slateError} />
+                <SlatePanel day={day} today={today} topOnly={topOnly} openId={openId}
+                  onDay={(d) => setParam('date', d === today ? null : d, true)}
+                  onFilter={(top) => setParam('filter', top ? 'top50' : null)}
+                  onToggle={(id) => setParam('game', openId === id ? null : id)}
+                  onLoaded={onSlateLoaded} />
               </div>
               <div id="lp-models" role="tabpanel" aria-labelledby="lp-tab-models" aria-hidden={tab !== 'models'} inert={tab !== 'models'}>
                 <ModelsPanel />

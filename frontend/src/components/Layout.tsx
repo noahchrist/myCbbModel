@@ -134,7 +134,7 @@ const Layout = ({ user, setUser }: LayoutProps) => {
             weightroom
           </Link>
           <nav className="nav" aria-label="Main">
-            <NavLink to="/games" className={navClass}>Games</NavLink>
+            <NavLink to="/" end state={{ toGames: true }} className={navClass}>Games</NavLink>
             <NavLink to="/models" className={navClass}>Models</NavLink>
           </nav>
           <div className="header-right">
@@ -155,7 +155,7 @@ const Layout = ({ user, setUser }: LayoutProps) => {
       </header>
 
       <nav className={`nav-mobile ${mobileMenuOpen ? 'open' : ''}`} aria-label="Main (mobile)">
-        <NavLink to="/games" className={navClass} onClick={closeMenu}>Games</NavLink>
+        <NavLink to="/" end state={{ toGames: true }} className={navClass} onClick={closeMenu}>Games</NavLink>
         <NavLink to="/models" className={navClass} onClick={closeMenu}>Models</NavLink>
         {user ? (
           <NavLink to="/models/account" className={navClass} onClick={closeMenu}>Account</NavLink>

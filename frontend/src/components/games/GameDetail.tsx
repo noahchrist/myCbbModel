@@ -4,11 +4,11 @@ import { getJSON, fmtSpread, fmtPrice } from '../../lib/api';
 import { centralDay, formatDateTime } from '../../lib/time';
 import { TotalsChart, AtsChart, MovementChart, KenpomTrendChart, C } from './charts';
 import { KenpomTable, RecordsTable } from './StatTables';
+import HelpTip from './HelpTip';
 
-const Section = ({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) => (
+const Section = ({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) => (
   <section className="gd-section">
-    <h3>{title}</h3>
-    {note && <p className="gd-note">{note}</p>}
+    <h3>{title}{note && <HelpTip label={title}>{note}</HelpTip>}</h3>
     {children}
   </section>
 );
@@ -48,6 +48,56 @@ const GameDetail = ({ game }: { game: GameSummary }) => {
 
   return (
     <div className="gd">
+      <Section title="Team comparison" note={<>
+        <p>KenPom as of the morning of the game{data.kenpom.snapshot ? ` (${data.kenpom.snapshot})` : ''}. # = rank of {data.kenpom.n_teams};
+          green = better than the league median, red = worse; ↓ = lower is better. Tempo is not shaded.</p>
+        <p>Records count games with a betting line only (games against non-D1 teams are not included).
+          Lines are the consensus closing line (the number most of our books closed on).</p>
+      </>}>
+        <div className="gd-two">
+          <KenpomTable stats={data.kenpom.stats} awayName={away} homeName={home} />
+          <RecordsTable away={data.teams.away.records} home={data.teams.home.records} awayName={away} homeName={home} />
+        </div>
+      </Section>
+
+      <Section title="KenPom trends"
+        note="Last 10 games. League percentile after each game (100 = best in D1; for defense, fewer points allowed ranks higher). Each team's own games, oldest to newest.">
+        <div className="gd-two">
+          <div>
+            <h4 className="gd-team-head">Adjusted offensive efficiency</h4>
+            <KenpomTrendChart stat="adjO" away={data.teams.away.recent} home={data.teams.home.recent} awayName={away} homeName={home} />
+          </div>
+          <div>
+            <h4 className="gd-team-head">Adjusted defensive efficiency</h4>
+            <KenpomTrendChart stat="adjD" away={data.teams.away.recent} home={data.teams.home.recent} awayName={away} homeName={home} />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Performance vs spread"
+        note="Last 10 games. Dashed: the margin the spread expected (a 12-point favourite = +12). Solid: the actual margin. Above the dashed line = covered.">
+        <div className="gd-two">
+          {(['away', 'home'] as const).map(s => (
+            <div key={s}>
+              <TeamHead name={s === 'away' ? away : home} side={s} />
+              <AtsChart entries={data.teams[s].recent} color={C[s]} upcoming={upcomingFor(s)} upcomingSpread={teamSpread(s)} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Performance vs over/under"
+        note="Last 10 games. Each column is one game: the filled part is the team's points, the rest is the opponent's. Dots joined by the line are the closing over/under; the open dot is this game's total.">
+        <div className="gd-two">
+          {(['away', 'home'] as const).map(s => (
+            <div key={s}>
+              <TeamHead name={s === 'away' ? away : home} side={s} />
+              <TotalsChart entries={data.teams[s].recent} color={C[s]} upcoming={upcomingFor(s)} upcomingTotal={g.total} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
       <Section title="Line movement"
         note={`FanDuel, DraftKings and the mean of all ${data.books.length} books we track, from the first line we saw to tip. Times are Central.`}>
         <MovementChart points={data.movement} homeName={home} />
@@ -78,51 +128,9 @@ const GameDetail = ({ game }: { game: GameSummary }) => {
         )}
       </Section>
 
-      <Section title="Team comparison">
-        <div className="gd-two">
-          <KenpomTable stats={data.kenpom.stats} awayName={away} homeName={home}
-            nTeams={data.kenpom.n_teams} snapshot={data.kenpom.snapshot} />
-          <RecordsTable away={data.teams.away.records} home={data.teams.home.records} awayName={away} homeName={home} />
-        </div>
-      </Section>
 
-      <Section title="Points vs the over/under, last 10"
-        note="Each column is one game: the filled part is the team's points, the rest is the opponent's. Dots joined by the line are the closing over/under; the open dot is this game's total.">
-        <div className="gd-two">
-          {(['away', 'home'] as const).map(s => (
-            <div key={s}>
-              <TeamHead name={s === 'away' ? away : home} side={s} />
-              <TotalsChart entries={data.teams[s].recent} color={C[s]} upcoming={upcomingFor(s)} upcomingTotal={g.total} />
-            </div>
-          ))}
-        </div>
-      </Section>
 
-      <Section title="Margin vs the spread, last 10"
-        note="Dashed: the margin the spread expected (a 12-point favourite = +12). Solid: the actual margin. Above the dashed line = covered.">
-        <div className="gd-two">
-          {(['away', 'home'] as const).map(s => (
-            <div key={s}>
-              <TeamHead name={s === 'away' ? away : home} side={s} />
-              <AtsChart entries={data.teams[s].recent} color={C[s]} upcoming={upcomingFor(s)} upcomingSpread={teamSpread(s)} />
-            </div>
-          ))}
-        </div>
-      </Section>
 
-      <Section title="KenPom trend, last 10"
-        note="League percentile after each game (100 = best in D1; for defense, fewer points allowed ranks higher). Each team's own last 10 games, oldest to newest.">
-        <div className="gd-two">
-          <div>
-            <h4 className="gd-team-head">Adjusted offensive efficiency</h4>
-            <KenpomTrendChart stat="adjO" away={data.teams.away.recent} home={data.teams.home.recent} awayName={away} homeName={home} />
-          </div>
-          <div>
-            <h4 className="gd-team-head">Adjusted defensive efficiency</h4>
-            <KenpomTrendChart stat="adjD" away={data.teams.away.recent} home={data.teams.home.recent} awayName={away} homeName={home} />
-          </div>
-        </div>
-      </Section>
     </div>
   );
 };
