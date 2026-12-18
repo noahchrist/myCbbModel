@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
-import { User } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabaseClient';
+import type { AuthUser as User } from '../lib/auth';
+import { apiFetch } from '../lib/api';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 interface ModelHistoryProps {
   user: User | null;
@@ -114,13 +113,8 @@ const ModelHistoryPage = ({ user, model, onBack, onDelete }: ModelHistoryProps) 
   /* END OF SEASON MAINTENANCE - disabled until data pipeline is fixed
   const handleDeleteModel = async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
 
-      const response = await fetch(`${API_URL}/delete-model/${model.id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${session.access_token}` }
-      });
+      const response = await apiFetch(`/delete-model/${model.id}`, { method: 'DELETE' });
 
       if (response.ok) {
         onDelete();
@@ -138,12 +132,8 @@ const ModelHistoryPage = ({ user, model, onBack, onDelete }: ModelHistoryProps) 
     if (!user) return;
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
 
-      const response = await fetch(`${API_URL}/model-history/${model.id}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` }
-      });
+      const response = await apiFetch(`/model-history/${model.id}`);
       const data = await response.json();
       setHistory(data.predictions || []);
     } catch (error) {

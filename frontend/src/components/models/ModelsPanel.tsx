@@ -1,21 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import type { User } from '@supabase/supabase-js';
-import { supabase } from '../../lib/supabaseClient';
+import { useState } from 'react';
+import { useAuth } from '../../lib/auth';
 import ModelsPage from '../../pages/ModelsPage';
 import CommunityPicks from './CommunityPicks';
 import '../../styles/models.css';
-
-/** The signed-in Supabase user (the landing page sits outside Layout, which owns the login modal). */
-const useUser = () => {
-  const [user, setUser] = useState<User | null>(null);
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setUser(session?.user ?? null));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null));
-    return () => subscription.unsubscribe();
-  }, []);
-  return user;
-};
 
 /**
  * The landing's Models panel. Shows Community Picks for the day (shared with the Games panel's day);
@@ -23,7 +10,7 @@ const useUser = () => {
  */
 const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay: (d: string) => void }) => {
   const [view, setView] = useState<'community' | 'mine'>('community');
-  const user = useUser();
+  const { user, loading, openAuth } = useAuth();
 
   if (view === 'community') {
     return (
@@ -40,10 +27,13 @@ const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay:
       </div>
       {user ? (
         <div className="mp-card"><ModelsPage user={user} /></div>
-      ) : (
-        <div className="lp-empty">
+      ) : loading ? null : (
+        <div className="lp-empty mp-out">
           <p>Log in to see how your models are doing and to build a new one.</p>
-          <p><Link to="/models/mine">Log in or sign up</Link></p>
+          <p className="cp-jump">
+            <button className="mp-switch" onClick={() => openAuth('login')}>Log in</button>
+            <button className="sp-pill" onClick={() => openAuth('signup')}>Create account</button>
+          </p>
         </div>
       )}
     </div>

@@ -1,13 +1,8 @@
-import { User } from '@supabase/supabase-js';
 import { useLocation, useNavigate, useParams, Navigate } from 'react-router-dom';
 import ModelsPage from './ModelsPage';
 import CommunityPage from './CommunityPage';
 import AccountPage from './AccountPage';
-
-interface Props {
-  user: User | null;
-  setUser: (u: User | null) => void;
-}
+import { useAuth } from '../lib/auth';
 
 const SECTIONS = [
   { key: 'mine', label: 'My Models' },
@@ -16,7 +11,8 @@ const SECTIONS = [
 ];
 
 /** The Models tab: the user's models (and creating one), community picks, account. */
-const ModelsHub = ({ user, setUser }: Props) => {
+const ModelsHub = () => {
+  const { user } = useAuth();
   const { section = 'mine' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -42,7 +38,7 @@ const ModelsHub = ({ user, setUser }: Props) => {
       {section === 'mine' && <ModelsPage key={location.state?.reset ?? 'mine'} user={user} />}
       {section === 'community' && <CommunityPage />}
       {section === 'account' && (user
-        ? <AccountPage user={user} onLogout={() => { setUser(null); navigate('/'); }} />
+        ? <AccountPage onLogout={() => navigate('/')} />
         : <Navigate to="/models/mine" replace />)}
     </div>
   );

@@ -3,6 +3,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { todayCentral } from '../lib/time';
 import SlatePanel from '../components/games/SlatePanel';
 import ModelsPanel from '../components/models/ModelsPanel';
+import AccountButton from '../components/auth/AccountButton';
 
 // three.js is large: load it only on this page.
 const WeightroomHero = lazy(() => import('../components/WeightroomHero'));
@@ -140,7 +141,10 @@ const LandingPage = () => {
           <button className="lp-bar-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="weightroom.io, back to top">
             weightroom.io
           </button>
-          <Toggle tab={tab} onChange={pickFromBar} docked />
+          <div className="lp-bar-right">
+            <Toggle tab={tab} onChange={pickFromBar} docked />
+            <AccountButton />
+          </div>
         </div>
       </header>
 

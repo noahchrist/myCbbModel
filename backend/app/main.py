@@ -1,15 +1,14 @@
-from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException
 from datetime import date as _date
 from fastapi.middleware.cors import CORSMiddleware
-from supabase import create_client, Client
-import os
 
 import sys
 print("USING PYTHON:", sys.executable)
 
 
 from . import paths  # noqa: F401  (loads <repo>/.env before anything reads the environment)
-from .auth import get_current_user, sync_user_in_local_db, UserCreate
+from . import auth
+from .auth import User, current_user
 from .games import get_games_by_date
 from . import pregame
 from . import community
@@ -20,13 +19,9 @@ from .models import (
 )
 
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL") or os.environ.get("VITE_SUPABASE_URL")
-SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-
-if SUPABASE_SERVICE_ROLE_KEY:
-    supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-
 app = FastAPI()
+auth.ensure_auth_schema()
+app.include_router(auth.router)  # /auth/me, /auth/signup, /auth/login, /auth/logout, /auth/change-password
 
 origins = [
     "http://localhost:5173",
@@ -42,32 +37,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Create dependency function
-def get_user_dependency():
-    async def _get_current_user(request: Request):
-        return await get_current_user(request, supabase)
-    return _get_current_user
-
-# Auth endpoints
-@app.get("/me")
-async def me(request: Request, user_id: str = Depends(get_user_dependency())):
-    try:
-        auth_header = request.headers.get("Authorization")
-        if auth_header:
-            token = auth_header.split(" ", 1)[1]
-            user_data = supabase.auth.get_user(jwt=token)
-            
-            email = user_data.user.email if user_data.user else None
-            display_name = user_data.user.user_metadata.get('display_name') if user_data.user and user_data.user.user_metadata else None
-            sync_user_in_local_db(user_id, email, display_name)
-        else:
-            sync_user_in_local_db(user_id)
-    except Exception as e:
-        print(f"Error in GET /me: {e}")
-        sync_user_in_local_db(user_id)
-    
-    return {"supabase_user_id": user_id}
 
 # Game endpoints
 @app.get("/games/{date}")
@@ -111,12 +80,12 @@ async def model_names():
     return await get_model_names()
 
 @app.get("/user-models")
-async def user_models(user_id: str = Depends(get_user_dependency())):
-    return await get_user_models(user_id)
+async def user_models(user: User = Depends(current_user)):
+    return await get_user_models(user.id)
 
 @app.post("/create-model")
-async def create_new_model(request: ModelCreate, user_id: str = Depends(get_user_dependency())):
-    return await create_model(request, user_id)
+async def create_new_model(request: ModelCreate, user: User = Depends(current_user)):
+    return await create_model(request, user.id)
 
 @app.get("/community-models")
 async def community_models():
@@ -127,21 +96,17 @@ async def todays_top_picks(date: str):
     return await get_todays_top_picks(date)
 
 @app.get("/model-history/{model_id}")
-async def model_history(model_id: int, request: Request):
-    # Try to get user_id, but don't require it for community models
-    try:
-        user_id = await get_user_dependency()(request)
-    except:
-        user_id = None
-    return await get_model_history(model_id, user_id)
+async def model_history(model_id: int):
+    """Public: any model's graded picks (community models included)."""
+    return await get_model_history(model_id)
 
 @app.delete("/delete-model/{model_id}")
-async def delete_user_model(model_id: int, user_id: str = Depends(get_user_dependency())):
-    return await delete_model(model_id, user_id)
+async def delete_user_model(model_id: int, user: User = Depends(current_user)):
+    return await delete_model(model_id, user.id)
 
 @app.get("/model-daily-picks/{model_id}")
-async def model_daily_picks(model_id: int, date: str, user_id: str = Depends(get_user_dependency())):
-    return await get_model_daily_picks(date, model_id, user_id)
+async def model_daily_picks(model_id: int, date: str, user: User = Depends(current_user)):
+    return await get_model_daily_picks(date, model_id, user.id)
 
 @app.get("/top-picks-performance")
 async def top_picks_performance():

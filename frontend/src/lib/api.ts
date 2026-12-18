@@ -132,9 +132,45 @@ export interface Pregame {
   generated_at: string;
 }
 
+// ---- requests
+// Every call sends the session cookie (HttpOnly, set by the API; scripts never see it). A 401 means the
+// session is gone, so the auth provider (lib/auth.tsx) is told to drop the user it shows.
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export const AUTH_EXPIRED = 'auth:expired';
+
+export const apiFetch = async (path: string, init: RequestInit = {}): Promise<Response> => {
+  const res = await fetch(`${API_URL}${path}`, { ...init, credentials: 'include' });
+  if (res.status === 401) window.dispatchEvent(new Event(AUTH_EXPIRED));
+  return res;
+};
+
+const fail = async (res: Response): Promise<never> => {
+  let msg = `${res.status} ${res.statusText}`;
+  try {
+    const body = await res.json();
+    if (typeof body?.detail === 'string') msg = body.detail;
+  } catch { /* not JSON */ }
+  throw new ApiError(res.status, msg);
+};
+
 export const getJSON = async <T,>(path: string, signal?: AbortSignal): Promise<T> => {
-  const res = await fetch(`${API_URL}${path}`, { signal });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  const res = await apiFetch(path, { signal });
+  if (!res.ok) return fail(res);
+  return res.json() as Promise<T>;
+};
+
+/** POST/DELETE/... with an optional JSON body; throws ApiError with the API's `detail` message. */
+export const sendJSON = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+  const res = await apiFetch(path, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) return fail(res);
   return res.json() as Promise<T>;
 };
 
