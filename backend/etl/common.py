@@ -27,6 +27,7 @@ KENPOM_STATS = [
     "effHeight", "expRtg", "benchRtg", "contRtg", "threesPct",
     "ftPct", "blockPct", "stlRate", "nonStlTrnvrRate", "astRate",
     "threesRate", "oppThreesPct", "oppThreesRate",
+    "aplOff", "aplDef",  # average possession length, seconds (added 2026-12-18; backfilled from raw payloads)
 ]
 
 # The Odds API bookmaker keys we pull. With `bookmakers=`, every group of 10 books bills as one
@@ -265,6 +266,19 @@ def _migrate_wide_odds(conn):
     return written
 
 
+def _add_kenpom_columns(conn):
+    """CREATE TABLE IF NOT EXISTS never adds columns: add any KENPOM_STATS column an older table lacks.
+    Returns the columns added."""
+    added = []
+    for table in ("kenpom_raw", "kenpom_norm"):
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for col in KENPOM_STATS:
+            if col not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} REAL")
+                added.append(f"{table}.{col}")
+    return added
+
+
 def connect_collect(log=None):
     """Open collect.db in WAL mode, creating tables/views and migrating old data if needed."""
     os.makedirs(os.path.dirname(COLLECT_DB_PATH), exist_ok=True)
@@ -280,6 +294,7 @@ def connect_collect(log=None):
         for stmt in _views_sql()[:3]:
             conn.execute(stmt)
         migrated = _migrate_wide_odds(conn)
+        added = _add_kenpom_columns(conn)
         for stmt in _views_sql()[3:]:
             conn.execute(stmt)
         conn.commit()
@@ -287,6 +302,8 @@ def connect_collect(log=None):
         conn.rollback()
         conn.close()
         raise
+    if added and log is not None:
+        log.info(f"Added columns: {', '.join(added)}")
     if migrated is not None and log is not None:
         log.info(f"Migrated odds_snapshots -> odds_lines: {migrated} rows; "
                  "old table kept as odds_snapshots_legacy")
