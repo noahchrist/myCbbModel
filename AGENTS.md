@@ -11,7 +11,7 @@ GitHub (main) --Actions deploy--> AWS Lightsail (us-east-2, Ubuntu 22.04, 1 GB R
                                     ├─ nginx :443  weightroom.io / www      -> static React build in /var/www/html
                                     ├─ nginx :443  api.weightroom.io        -> proxy 127.0.0.1:8000
                                     ├─ systemd `weightroom` = uvicorn app.main:app (FastAPI, port 8000, firewalled from internet)
-                                    └─ cron 12:05 UTC run_daily.sh (KenPom + scores); cron */15 run_odds.sh (odds)
+                                    └─ cron 12:05 UTC run_daily.sh (KenPom + scores); cron */15 run_odds.sh (odds + live scores)
 Auth: Supabase (JWT verified in backend/app/auth.py). Everything else is SQLite on the server's disk.
 ```
 
@@ -81,6 +81,18 @@ API constraints learned the hard way:
 - **The Odds API**: paid 20K credits/month plan (key `THEODDS_API_KEY`; the old 500-credit free key is `THEODDS_API_KEY_FREE`, use it for tests via `--key-env`). Odds pull = 2 (spreads+totals x up to 10 books via `bookmakers=`; 11+ books doubles it), scores = 2; `/sports` is free. Each added market or group of 10 books multiplies cost. Circa (`circasports`) only returns on the paid key. Only upcoming games are served — missed odds can't be backfilled.
 - **KenPom**: the per-team loop (~1,460 calls) now gets HTTP 429 with `Retry-After` ≈ 7 min. Use the 4 bulk endpoints (no `team_id`), 4 s apart. Records join to teams by `TeamName` (bulk records lack `TeamID`).
 - KenPom preseason data: only `ratings` is real; other stats are placeholders (0/100/200) until `DataThrough` moves off "Beginning of season". Don't train on those snapshots.
+
+## Site redesign (in progress, branch `site-redesign`)
+
+- **Local-only branch, not pushed and not merged.** It stays off `main` until the user says it is really ready (every push to main redeploys). Ask before pushing it even as a backup. `origin/main` was merged into it on 2026-12-18, so it includes the live-scores ETL.
+- Direction: everything moves onto the `/` landing page, built in place *beneath* the hero (game detail, model builder, community picks), instead of linking out to `/games` and `/models`. For now the landing's game rows still link to `/games?game=<id>` and the model tiles to `/models/*`; the next step is building those views in place. Change the layout and formatting first, then the data behind it.
+- Landing internals (`pages/LandingPage.tsx`, `components/WeightroomHero.tsx`, landing block at the top of `styles/games.css`):
+  - The scroll handler writes `--p` (0→1 over the first screen) on `.lp-hero`, `--lp-q` (0→1 docking progress) on `<html>`, and `scatter.current = min(1, p/0.8)`, which the hero reads each frame. It adds `.revealed` to the section once `p > 0.35`.
+  - Hero: one ring of 5–6 word copies, mid height, turning slowly. A single SpotLight casts every shadow, plus a hemisphere fill. Fog follows the camera distance. On scroll each voxel flies off along its own random path, and positions depend only on `scatter`, so scrolling up reassembles exactly. While scattered, the lifting frame loop is frozen. When fully scattered, the meshes are hidden and the shadow pass stops; the drifting background voxels keep rendering as the page backdrop.
+  - Section: centred `weightroom.io` + Games/Models toggle (`Toggle` component). These cross-fade into the fixed `.lp-bar` (title left, small toggle right) as they reach the top. Games panel lists every game for today; Models panel has 3 tiles. The hidden tab's panel collapses (`max-height: 0`) after its slide.
+- Also on the branch: the Games tab (`/games`, `pregame.py`). Open item: its "Score pending" wording predates live scores (finals now arrive within ~15 min).
+- Plan notes: `docs/plans/` (pregame-analysis.md).
+- Checking UI headlessly: Chrome `--headless=new --use-angle=swiftshader --enable-unsafe-swiftshader` (minimum window width 500). IntersectionObserver never fires and the hero's build-in never finishes there, so add `--force-prefers-reduced-motion` to see the assembled hero. To screenshot a scrolled state, write a temporary same-origin wrapper `frontend/public/_shot.html` (an iframe of `/` that calls `scrollTo` after load) and delete it afterwards. Smooth scrolling doesn't run headless. Typecheck with `npx tsc --noEmit -p .` from `frontend/`. Errors in CommunityPage, CreateModelPage, ModelHistoryPage and the Recharts formatters are pre-existing.
 
 ## Not yet migrated / known loose ends
 
