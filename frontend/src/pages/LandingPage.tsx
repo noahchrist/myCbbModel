@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { todayCentral } from '../lib/time';
 import SlatePanel from '../components/games/SlatePanel';
+import ModelsPanel from '../components/models/ModelsPanel';
 
 // three.js is large: load it only on this page.
 const WeightroomHero = lazy(() => import('../components/WeightroomHero'));
@@ -9,26 +10,6 @@ const WeightroomHero = lazy(() => import('../components/WeightroomHero'));
 type Tab = 'games' | 'models';
 const BAR_H = 56;                   // docked bar height (px), matches .lp-bar in games.css
 const DOCK_FROM = 120, DOCK_TO = 8; // head's distance from the top (px) where docking starts / completes
-
-const MODEL_TILES = [
-  { to: '/models/mine', title: 'Build a model', body: 'Weight the KenPom stats you trust and fit a model. Log in to save it.' },
-  { to: '/models/mine', title: 'Daily picks', body: 'Each model picks every game against the spread and tracks its record.' },
-  { to: '/models/community', title: 'Community picks', body: "See what everyone's models like today, and how they've done." },
-];
-
-const ModelsPanel = () => (
-  <div className="lp-panel">
-    <p className="lp-panel-desc">Build your own model or view the community's picks</p>
-    <div className="lp-tiles">
-      {MODEL_TILES.map((t) => (
-        <Link key={t.title} to={t.to} className="lp-tile">
-          <h3>{t.title}</h3>
-          <p>{t.body}</p>
-        </Link>
-      ))}
-    </div>
-  </div>
-);
 
 /**
  * Games | Models switch. The one in the page is the tablist; the docked copy in the top bar uses
@@ -182,7 +163,7 @@ const LandingPage = () => {
                   onLoaded={onSlateLoaded} />
               </div>
               <div id="lp-models" role="tabpanel" aria-labelledby="lp-tab-models" aria-hidden={tab !== 'models'} inert={tab !== 'models'}>
-                <ModelsPanel />
+                <ModelsPanel day={day} today={today} onDay={(d) => setParam('date', d === today ? null : d, true)} />
               </div>
             </div>
           </div>

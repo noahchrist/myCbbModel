@@ -12,6 +12,7 @@ from . import paths  # noqa: F401  (loads <repo>/.env before anything reads the 
 from .auth import get_current_user, sync_user_in_local_db, UserCreate
 from .games import get_games_by_date
 from . import pregame
+from . import community
 from .models import (
     get_model_names, get_user_models, create_model,
     get_community_models, delete_model, get_model_history, get_todays_top_picks, get_model_daily_picks,
@@ -92,6 +93,18 @@ def pregame_analysis(game_id: str):
         return pregame.get_pregame(game_id)
     except pregame.NotFound:
         raise HTTPException(status_code=404, detail="game not found")
+
+# Models tab: Community Picks (reads master.db, read-only).
+@app.get("/community-picks/{date}")
+def community_picks(date: str):
+    """Every model's picks for a day (YYYY-MM-DD, or 'today' in Central time), grouped by game and pick."""
+    if date == "today":
+        date = pregame.today_central()
+    try:
+        _date.fromisoformat(date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+    return community.get_community_picks(date)
 
 @app.get("/model-names")
 async def model_names():
