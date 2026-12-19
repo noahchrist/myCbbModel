@@ -37,6 +37,8 @@ KP_STATS = [
     ("adjOffEff", "Adj. offensive efficiency", "Efficiency", 1),
     ("adjDefEff", "Adj. defensive efficiency", "Efficiency", -1),
     ("adjTempo", "Adj. tempo", "Efficiency", 0),
+    ("aplOff", "Off. possession length", "Efficiency", 0),
+    ("aplDef", "Def. possession length", "Efficiency", 0),
     ("effFgPct", "Effective FG %", "Offense", 1),
     ("trnvrPct", "Turnover %", "Offense", -1),
     ("offRebPct", "Off. rebound %", "Offense", 1),
@@ -46,7 +48,11 @@ KP_STATS = [
     ("defRebPct", "Opp. off. rebound %", "Defense", -1),
     ("defFtRate", "Opp. FT rate", "Defense", -1),
     ("oppThreesPct", "Opp. 3-point %", "Defense", -1),
+    ("effHeight", "Effective height", "Intangibles", 1),  # inches vs the D1 average, frontcourt-weighted
+    ("expRtg", "Experience", "Intangibles", 1),           # minutes-weighted years of D1 experience
 ]
+# Rank order for unshaded stats (default: highest first). Possession length ranks shortest first, as KenPom does.
+NEUTRAL_RANK_ORDER = {"aplOff": -1, "aplDef": -1}
 _KP_COLS = sorted({c for c, *_ in KP_STATS} - {"adjEM"} | {"adjOffEff", "adjDefEff"})
 
 
@@ -421,6 +427,61 @@ def _records(entries):
     return {"season": block(entries), "last10": block(entries[-N_RECENT:])}
 
 
+# ---------------------------------------------------------------- league-wide ATS / O-U ranks
+
+_LEAGUE = {}  # season -> (number of finals, rows); closing lines of finished games never change
+
+
+def _league_results(conn, season):
+    """[(tip, home_kpid, away_kpid, home cover margin, total vs line)] for every final this season, oldest
+    first, against the same consensus closing line as the team records. Cached until a new final lands."""
+    n = conn.execute("SELECT COUNT(*) FROM games WHERE season = ? AND is_completed = 1 AND home_score IS NOT NULL",
+                     (season,)).fetchone()[0]
+    hit = _LEAGUE.get(season)
+    if hit and hit[0] == n:
+        return hit[1]
+    games = conn.execute(
+        """SELECT game_id, commence_time_utc, home_kpid, away_kpid, home_score, away_score FROM games
+           WHERE season = ? AND is_completed = 1 AND home_score IS NOT NULL ORDER BY commence_time_utc""",
+        (season,)).fetchall()
+    lines = _load_lines(conn, [g["game_id"] for g in games])
+    rows = []
+    for g in games:
+        cons = _consensus(lines.get(g["game_id"], {}))
+        margin, total = g["home_score"] - g["away_score"], g["home_score"] + g["away_score"]
+        rows.append((g["commence_time_utc"], g["home_kpid"], g["away_kpid"],
+                     None if cons["spread"] is None else margin + cons["spread"],
+                     None if cons["total"] is None else total - cons["total"]))
+    _LEAGUE[season] = (n, rows)
+    return rows
+
+
+def _betting_ranks(conn, season, before_ts):
+    """Every team's average margin vs the spread and total vs the line, season-to-date and over its own last
+    10 games, before `before_ts`, ranked across the league like the KenPom stats.
+    -> ({window: {"cover": {kpid: (rank, pct)}, "over": {...}}}, number of teams ranked)."""
+    per = {}
+    for tip, home, away, cover, over in _league_results(conn, season):
+        if tip >= before_ts:
+            break
+        if home is not None:
+            per.setdefault(home, []).append((cover, over))
+        if away is not None:
+            per.setdefault(away, []).append((None if cover is None else -cover, over))
+
+    def avg(xs):
+        xs = [x for x in xs if x is not None]
+        return mean(xs) if xs else None
+
+    out = {}
+    for window, pick in (("season", lambda l: l), ("last10", lambda l: l[-N_RECENT:])):
+        out[window] = {
+            "cover": _rank_pct({k: avg(c for c, _ in pick(l)) for k, l in per.items()}, 1),  # higher = covers more
+            "over": _rank_pct({k: avg(o for _, o in pick(l)) for k, l in per.items()}, 1),   # #1 = most over
+        }
+    return out, len(per)
+
+
 def get_pregame(game_id):
     now = _utc_now()
     now_ts = now.strftime(TS)
@@ -448,10 +509,11 @@ def get_pregame(game_id):
             day = _kenpom(conn, season, sd)
             trend[sd] = (day, _rank_pct({k: t["adjOffEff"] for k, t in day.items()}, 1),
                          _rank_pct({k: t["adjDefEff"] for k, t in day.items()}, -1))
+        bet_ranks, n_bet = _betting_ranks(conn, season, tip)
 
     stats = []
     for col, label, group, direction in KP_STATS:
-        rp = _rank_pct({k: t[col] for k, t in kp.items()}, direction)
+        rp = _rank_pct({k: t[col] for k, t in kp.items()}, direction or NEUTRAL_RANK_ORDER.get(col, 1))
         cell = lambda kpid: None if kpid not in kp or kp[kpid][col] is None else {
             "value": round(kp[kpid][col], 2), "rank": rp[kpid][0], "pct": rp[kpid][1]}
         stats.append({"key": col, "label": label, "group": group, "direction": direction,
@@ -468,7 +530,12 @@ def get_pregame(game_id):
                 e.update({"kp_snapshot": sd, "adjO": _r(day[kpid]["adjOffEff"], 1), "adjO_pct": o[kpid][1],
                           "adjO_rank": o[kpid][0], "adjD": _r(day[kpid]["adjDefEff"], 1),
                           "adjD_pct": d[kpid][1], "adjD_rank": d[kpid][0]})
-        teams[s] = {"recent": entries[-N_RECENT:], "records": _records(entries)}
+        records = _records(entries)
+        for window, block in records.items():
+            for key, field in (("cover", "avg_cover_margin_rank"), ("over", "avg_total_vs_line_rank")):
+                rp = bet_ranks[window][key].get(kpid)
+                block[field] = None if rp is None else {"rank": rp[0], "pct": rp[1]}
+        teams[s] = {"recent": entries[-N_RECENT:], "records": records}
 
     books = lines.get(game_id, {})
     end_ts = min(tip, now_ts)
@@ -477,6 +544,7 @@ def get_pregame(game_id):
         "kenpom": {"snapshot": snap, "data_through": next(iter(kp.values()))["data_through"] if kp else None,
                    "n_teams": len(kp), "stats": stats},
         "teams": teams,
+        "n_ranked_teams": n_bet,
         "books": _book_table(books),
         "movement": _movement(books, end_ts),
         "generated_at": now_ts,

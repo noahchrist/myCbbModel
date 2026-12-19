@@ -91,6 +91,9 @@ export interface RecordBlock {
   avg_opp_pts: number | null;
   avg_total: number | null;
   avg_total_vs_line: number | null;
+  // league rank (1 = best cover margin / most over) and percentile, over the same window
+  avg_cover_margin_rank: { rank: number; pct: number } | null;
+  avg_total_vs_line_rank: { rank: number; pct: number } | null;
 }
 
 export interface TeamAnalysis {
@@ -127,6 +130,7 @@ export interface Pregame {
   game: GameSummary;
   kenpom: { snapshot: string | null; data_through: string | null; n_teams: number; stats: KenpomStat[] };
   teams: { away: TeamAnalysis; home: TeamAnalysis };
+  n_ranked_teams: number; // teams ranked for margin vs spread / total vs line
   books: BookLine[];
   movement: MovementPoint[];
   generated_at: string;
