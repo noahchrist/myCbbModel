@@ -12,7 +12,6 @@ type Tab = 'games' | 'models';
 const BAR_H = 56;                     // docked bar height (px), matches .lp-bar in games.css
 const DOCK_FROM = 520, DOCK_TO = 380; // stack's distance from the top (px) where the bar starts / finishes dropping in
 const SWAP_MS = 700;
-const RADIUS = 20; // = .lp-card border-radius
 const TITLE: Record<Tab, string> = { games: 'Games', models: 'Models' };
 
 /** True if the event started inside something that scrolls sideways (a wide table): leave the swipe to it. */
@@ -29,76 +28,111 @@ const inSideScroller = (el: EventTarget | null, stop: HTMLElement) => {
  * showing its title. Clicking it, or swiping sideways (touch or trackpad), shuffles it to the front:
  * the front card slides out to the side and tucks in behind while the back card moves forward.
  *
- * Each card keeps its own height. A back card taller than the front one is trimmed to the front card's height
- * with a clip mask (--clip px off its bottom), so it never sticks out below. During a swap the mask, the stack's
- * height and the cards' positions all animate together, so neither card changes size abruptly.
+ * Each card keeps its own height. A back card taller than the front one is cut to the front card's height
+ * (max-height + overflow hidden), so it never sticks out below or lengthens the page. During a swap both cards'
+ * max-heights animate from where they were to where they end up, so the page grows or shrinks smoothly with them.
  */
-const clipPath = (px: number) => `inset(0 0 ${Math.max(0, px)}px 0 round ${RADIUS}px)`;
+const BACKDROP_EDGE = '#E2EFFA'; // = --lp-edge in games.css: the backdrop fades to it at the top and bottom edges
+const SWAP_EASE: [number, number, number, number] = [0.4, 0, 0.2, 1];
+
+/** CSS cubic-bezier(x1, y1, x2, y2) as a JS function, so a scroll can move in step with a CSS animation. */
+const bezier = ([x1, y1, x2, y2]: [number, number, number, number]) => {
+  const f = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  return (x: number) => {
+    let lo = 0, hi = 1, t = x;
+    for (let k = 0; k < 30; k++) { t = (lo + hi) / 2; if (f(x1, x2, t) < x) lo = t; else hi = t; }
+    return f(y1, y2, t);
+  };
+};
+
+/** Scroll to `to` over `ms` with an easing, frame by frame; any wheel, touch or key press hands control back. */
+const glideTo = (to: number, ms: number, ease: (x: number) => number) => {
+  const from = window.scrollY;
+  if (Math.abs(to - from) < 1) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { window.scrollTo({ top: to }); return; }
+  const evs = ['wheel', 'touchstart', 'keydown'];
+  let stopped = false;
+  const stop = () => { stopped = true; };
+  evs.forEach((ev) => window.addEventListener(ev, stop, { once: true, passive: true }));
+  const t0 = performance.now();
+  const step = (now: number) => {
+    if (stopped) return;
+    const x = Math.min(1, (now - t0) / ms);
+    window.scrollTo({ top: from + (to - from) * ease(x), behavior: 'instant' });
+    if (x < 1) requestAnimationFrame(step);
+    else evs.forEach((ev) => window.removeEventListener(ev, stop));
+  };
+  requestAnimationFrame(step);
+};
+const swapEase = bezier(SWAP_EASE);
 
 const CardStack = ({ front, onSwap, stackRef, cards }: {
   front: Tab; onSwap: (to: Tab, dir: -1 | 1) => void; stackRef: React.RefObject<HTMLDivElement | null>;
   cards: Record<Tab, React.ReactNode>;
 }) => {
   const els = useRef<Record<Tab, HTMLDivElement | null>>({ games: null, models: null });
-  type Snap = { top: number; left: number; h: number; clip: number };
-  const before = useRef<{ cards: Record<Tab, Snap>; stackH: number; dir: -1 | 1 } | null>(null);
+  type Snap = { top: number; left: number; h: number };
+  const before = useRef<{ cards: Record<Tab, Snap>; dir: -1 | 1 } | null>(null);
   const back: Tab = front === 'games' ? 'models' : 'games';
-  const clips = useRef<Record<Tab, number>>({ games: 0, models: 0 });
+  const animating = useRef(false);
 
-  /** Trim the back card to the front card's height (or not at all if it is shorter). */
-  const fitClip = () => {
+  /** Cut the back card to the front card's height (or leave it if it is shorter). */
+  const fit = () => {
     const f = els.current[front], b = els.current[back];
-    if (!f || !b) return;
-    clips.current[front] = 0;
-    clips.current[back] = Math.max(0, b.offsetHeight - f.offsetHeight);
-    f.style.clipPath = '';
-    b.style.clipPath = clipPath(clips.current[back]);
+    if (!f || !b || animating.current) return;
+    f.style.maxHeight = ''; f.style.overflow = '';
+    const natural = b.scrollHeight + 2;   // its content height (+ border), whatever max-height it has now
+    b.style.maxHeight = natural > f.offsetHeight ? `${f.offsetHeight}px` : '';
   };
 
   const snap = (t: Tab): Snap => {
     const r = els.current[t]!.getBoundingClientRect();
-    return { top: r.top, left: r.left, h: r.height, clip: clips.current[t] };
+    return { top: r.top, left: r.left, h: r.height };
   };
 
   const swap = (dir: -1 | 1) => {
-    if (els.current.games && els.current.models && stackRef.current) {
-      before.current = { cards: { games: snap('games'), models: snap('models') }, stackH: stackRef.current.offsetHeight, dir };
+    if (els.current.games && els.current.models) {
+      before.current = { cards: { games: snap('games'), models: snap('models') }, dir };
     }
     onSwap(back, dir);
   };
 
-  // FLIP: each card starts where (and as tall as) it was and animates to its new place. The card leaving the
-  // front swings out to the swipe side above everything, then drops behind and settles into the back slot.
+  // FLIP: each card starts where (and as tall as) it was and animates to its new place and height. The card
+  // leaving the front swings out to the swipe side above everything, then drops behind and settles into the
+  // back slot. The front card is in the page flow, so the page's length follows its animated height.
   useLayoutEffect(() => {
-    fitClip();
     const b = before.current;
     before.current = null;
-    const stack = stackRef.current;
-    if (!b || !stack || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const out = els.current[back]!, inn = els.current[front]!;
+    animating.current = false;
+    const out = els.current[back], inn = els.current[front];
+    if (!b || !out || !inn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { fit(); return; }
+    // final heights: the new front at its full height, the new back cut to it
+    out.style.maxHeight = ''; inn.style.maxHeight = '';
+    const innH = inn.offsetHeight, outH = Math.min(out.scrollHeight + 2, innH);
     const o = snap(back), i = snap(front);
     const ob = b.cards[back], ib = b.cards[front];
     const odx = ob.left - o.left, ody = ob.top - o.top, idx = ib.left - i.left, idy = ib.top - i.top;
     const swing = b.dir * Math.min(out.offsetWidth * 0.55, 460);
-    const timing = { duration: SWAP_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' };
+    const timing = { duration: SWAP_MS, easing: `cubic-bezier(${SWAP_EASE.join(', ')})` };
+    animating.current = true;
+    inn.style.overflow = 'hidden';
+    const done = () => { animating.current = false; fit(); };
     out.animate([
-      { transform: `translate(${odx}px, ${ody}px)`, clipPath: clipPath(ob.clip), zIndex: 3 },
+      { transform: `translate(${odx}px, ${ody}px)`, maxHeight: `${ob.h}px`, zIndex: 3 },
       { transform: `translate(${odx * 0.5 + swing}px, ${ody * 0.5 + 18}px) rotate(${b.dir * 3}deg)`, zIndex: 3, offset: 0.45 },
       { transform: `translate(${swing * 0.75}px, 10px) rotate(${b.dir * 2}deg)`, zIndex: 0, offset: 0.46 },
-      { transform: 'none', clipPath: clipPath(o.clip), zIndex: 0 },
-    ], timing);
+      { transform: 'none', maxHeight: `${outH}px`, zIndex: 0 },
+    ], timing).finished.then(done, done);
     inn.animate([
-      { transform: `translate(${idx}px, ${idy}px) scale(0.985)`, clipPath: clipPath(ib.clip), zIndex: 1 },
-      { transform: 'none', clipPath: clipPath(0), zIndex: 2 },
+      { transform: `translate(${idx}px, ${idy}px) scale(0.985)`, maxHeight: `${ib.h}px`, zIndex: 1 },
+      { transform: 'none', maxHeight: `${innH}px`, zIndex: 2 },
     ], timing);
-    // the page below follows the stack's height instead of jumping
-    stack.animate([{ height: `${b.stackH}px` }, { height: `${stack.offsetHeight}px` }], timing);
   }, [front]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the trim right as either card changes height (a game opened, a day loaded).
   useEffect(() => {
-    const ro = new ResizeObserver(() => fitClip());
-    (['games', 'models'] as Tab[]).forEach((t) => { const el = els.current[t]; if (el) ro.observe(el); });
+    const ro = new ResizeObserver(() => fit());
+    (['games', 'models'] as Tab[]).forEach((t) => { const el = els.current[t]; if (el) { ro.observe(el); if (el.firstElementChild) ro.observe(el.firstElementChild); } });
     return () => ro.disconnect();
   }, [front]); // eslint-disable-line react-hooks/exhaustive-deps
   // Touch swipe: a mostly-horizontal drag of 60px+ anywhere on the stack.
@@ -190,7 +224,17 @@ const LandingPage = () => {
     const root = document.documentElement, prev = root.style.overscrollBehaviorX;
     root.style.overscrollBehaviorX = 'none';
     document.body.style.overscrollBehaviorX = 'none';
-    return () => { root.style.overscrollBehaviorX = prev; document.body.style.overscrollBehaviorX = ''; };
+    // Past the top or bottom (rubber-band overscroll, the area under Safari's bars) the browser shows the root's
+    // colour: make it the backdrop's edge blue rather than the near-white page colour.
+    root.style.backgroundColor = BACKDROP_EDGE;
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = BACKDROP_EDGE;
+    document.head.appendChild(meta);
+    return () => {
+      root.style.overscrollBehaviorX = prev; document.body.style.overscrollBehaviorX = '';
+      root.style.backgroundColor = ''; meta.remove();
+    };
   }, []);
 
   // Scroll progress 0→1 over the first screen drives the hero's fade (a CSS variable, no re-render).
@@ -236,14 +280,18 @@ const LandingPage = () => {
     if (vp) window.scrollTo({ top: window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12 });
   };
 
-  const scrollDown = () => sectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  // The scroll cue glides down slowly (not the browser's quick smooth scroll) so the voxels visibly break apart.
+  // The scroll cue glides down slowly (not the browser's quick smooth scroll) so the voxels visibly break apart.
+  const scrollDown = () => {
+    const el = sectionRef.current;
+    if (el) glideTo(window.scrollY + el.getBoundingClientRect().top, 2200, (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2));
+  };
   // After a swap deep in a long list, bring the top of the stack (the new front card) into view.
   const onSwap = (t: Tab) => {
     setTab(t);
     const vp = viewportRef.current;
-    if (vp && vp.getBoundingClientRect().top < 0) {
-      window.scrollTo({ top: window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12, behavior: 'smooth' });
-    }
+    // same duration and easing as the swap, so the scroll and the page's shrinking length move together
+    if (vp && vp.getBoundingClientRect().top < 0) glideTo(window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12, SWAP_MS, swapEase);
   };
 
   return (
@@ -259,6 +307,7 @@ const LandingPage = () => {
             </WeightroomHero>
           </Suspense>
         </div>
+        <div className="lp-hero-edges" aria-hidden="true" />
       </div>
 
       <header className="lp-bar" aria-hidden={!docked} inert={!docked}>
@@ -292,7 +341,7 @@ const LandingPage = () => {
             }} />
           </div>
         </div>
-        <footer className="lp-footer">Data: KenPom ratings and lines from eight sportsbooks, updated every 15 minutes. For entertainment.</footer>
+        <footer className="lp-footer">Data courtesy of KenPom, ESPN, and The Odds API. For entertainment purposes only.</footer>
       </section>
     </div>
   );

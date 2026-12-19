@@ -220,7 +220,7 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
       {error && <p className="lp-empty">Couldn't load games ({error}).</p>}
       {!error && !slate && <p className="lp-empty">Loading games…</p>}
       {slate && games.length === 0 && (
-        <p className="lp-empty">{slate.games.length ? `No AP Top ${TOP_N} teams play on this day.` : 'No games with lines on this day.'}</p>
+        <p className="lp-empty">{slate.games.length ? `No AP Top ${TOP_N} teams play on this day.` : 'No data yet, check back later.'}</p>
       )}
       {games.length > 0 && (
         <>

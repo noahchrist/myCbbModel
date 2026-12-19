@@ -11,6 +11,7 @@
   --lp-bg: var(--lighter);       /* page: the lightest blue */
   --lp-ink: var(--dark);         /* navy text */
   --lp-card: var(--light);       /* the games panel: one step darker, opaque */
+  --lp-edge: #E2EFFA;            /* overscroll colour; = BACKDROP_EDGE in LandingPage.tsx */
   overflow-x: clip;
   background: var(--lp-bg);
   color: var(--lp-ink);
@@ -35,7 +36,15 @@
   opacity: var(--p, 0);
 }
 
-.lp-hero-stage { height: 100%; }
+.lp-hero-stage { position: relative; z-index: 0; height: 100%; }
+
+/* Past the top / bottom of the page (overscroll) the browser can only show a flat colour: the root's, set to
+   --lp-edge by LandingPage. So the backdrop fades to exactly that colour along its top edge (at the top of the
+   page) and its bottom edge (by the end), and the page runs into the overscroll with no visible line. */
+.lp-hero-edges { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.lp-hero-edges::before, .lp-hero-edges::after { content: ''; position: absolute; left: 0; right: 0; height: 14vh; }
+.lp-hero-edges::before { top: 0; background: linear-gradient(var(--lp-edge), rgba(226, 239, 250, 0)); opacity: calc(1 - var(--p, 0) * 2); }
+.lp-hero-edges::after { bottom: 0; background: linear-gradient(rgba(226, 239, 250, 0), var(--lp-edge)); opacity: var(--p, 0); }
 
 .lp-scroll-cue {
   display: flex;
@@ -123,7 +132,7 @@
 .lp-bar-title:focus-visible { outline: 2px dashed var(--lp-ink); outline-offset: 4px; }
 /* Games and Models as two stacked cards (CardStack in LandingPage). The front card is in the page flow; the
    back one is as wide, shifted up by --peek-y and right by --peek-x, so its title strip and right edge peek
-   out. Each keeps its own height; CardStack trims a taller back card to the front's height with clip-path.
+   out. Each keeps its own height; CardStack trims a taller back card to the front's height with max-height (animated during a swap).
    Clicking the back card or swiping sideways shuffles it to the front (the animation is in CardStack). */
 .lp-stack {
   --peek-x: 30px;
@@ -148,7 +157,7 @@
   right: 0;
   overflow: hidden;
   background: #B2D2F0;
-  box-shadow: none; /* clip-path would cut it off anyway */
+  box-shadow: none; /* it sits behind the front card anyway */
   transition: transform 0.25s ease, background 0.25s ease;
 }
 .lp-card[data-pos='back']:hover { transform: translate(4px, -4px); background: #A9CDEF; }
