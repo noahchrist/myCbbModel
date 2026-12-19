@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
-import { User } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabaseClient';
+import type { AuthUser as User } from '../lib/auth';
+import { apiFetch } from '../lib/api';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ModelHistoryPage from './ModelHistoryPage';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 interface UserModel {
   id: number;
@@ -101,21 +100,15 @@ const ModelsPage = ({ user }: ModelsPageProps) => {
   const fetchUserModels = async () => {
     if (!user) return;
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
 
-      const response = await fetch(`${API_URL}/user-models`, {
-        headers: { Authorization: `Bearer ${session.access_token}` }
-      });
+      const response = await apiFetch(`/user-models`);
       const data = await response.json();
       setUserModels(data.models || []);
 
       /* END OF SEASON MAINTENANCE - disabled until data pipeline is fixed
       const picksPromises = (data.models || []).map(async (model: UserModel) => {
         try {
-          const picksResponse = await fetch(`${API_URL}/model-daily-picks/${model.id}?date=${selectedDate}`, {
-            headers: { Authorization: `Bearer ${session.access_token}` }
-          });
+          const picksResponse = await apiFetch(`/model-daily-picks/${model.id}?date=${selectedDate}`);
           const picksData = await picksResponse.json();
           return { modelId: model.id, picks: picksData.picks || [] };
         } catch (error) {

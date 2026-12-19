@@ -187,6 +187,8 @@ async def create_model(request: ModelCreate, user_id: str):
         if 'conn' in locals():
             conn.close()
         raise
+    except HTTPException:
+        raise  # 400/404 meant for the client, not a server error
     except Exception as e:
         print(f"Error creating model: {str(e)}")
         print(f"Error type: {type(e)}")
@@ -283,6 +285,8 @@ async def delete_model(model_id: int, user_id: str):
         
         return {"message": "Model deleted successfully"}
         
+    except HTTPException:
+        raise  # 400/404 meant for the client, not a server error
     except Exception as e:
         print(f"Error deleting model: {str(e)}")
         if 'conn' in locals():

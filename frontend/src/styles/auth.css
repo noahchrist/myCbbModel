@@ -1,0 +1,66 @@
+/* Login / sign-up modal (components/auth/AuthModal.tsx). The modal itself is .modal in index.css. */
+
+.auth-modal { color: var(--text-primary); max-width: 420px; }
+.auth-modal .form-group input[aria-invalid='true'] { border-color: var(--danger); }
+.auth-hint { display: block; margin-top: 0.35rem; font-size: 0.8rem; color: var(--text-muted); }
+.auth-hint.bad { color: var(--danger); }
+.auth-error {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--danger);
+  border-radius: 4px;
+  background: rgba(192, 57, 43, 0.08);
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+.auth-note { margin: 0.75rem 0 0; font-size: 0.85rem; color: var(--text-muted); text-align: center; }
+.auth-modal h2 + .auth-note { margin: -0.75rem 0 1.25rem; text-align: left; }
+
+/* landing top bar: account button (components/auth/AccountButton.tsx) */
+.lp-bar-right { display: flex; align-items: center; gap: 0.75rem; }
+.lp-account { position: relative; }
+.lp-account-btn {
+  max-width: 10rem;
+  padding: 0.35rem 0.85rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lp-account-btn:hover { border-color: #fff; background: rgba(255, 255, 255, 0.1); }
+.lp-account-btn:focus-visible { outline: 2px dashed #fff; outline-offset: 2px; }
+.lp-account-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 11rem;
+  padding: 0.35rem;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgba(4, 36, 21, 0.3);
+}
+.lp-account-menu button {
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+.lp-account-menu button:hover, .lp-account-menu button:focus-visible { background: var(--background); outline: none; }
+@media (max-width: 720px) {
+  .lp-bar-right { gap: 0.4rem; }
+  .lp-account-btn { max-width: 6.5rem; padding: 0.3rem 0.6rem; font-size: 0.72rem; }
+}
+.auth-modal .link-btn { font: inherit; }

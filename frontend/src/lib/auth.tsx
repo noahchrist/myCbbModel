@@ -1,0 +1,84 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { AUTH_EXPIRED, getJSON, sendJSON } from './api';
+import AuthModal, { type AuthMode } from '../components/auth/AuthModal';
+
+/**
+ * Who is logged in, as the API says. The session is an HttpOnly cookie the API sets; this provider keeps
+ * no token and nothing in localStorage. `user` is only ever set from /auth/me or from the login, signup
+ * and change-password responses (the same shape), and is cleared on logout or on any 401.
+ */
+export interface AuthUser {
+  id: string;
+  username: string;
+  role: 'user' | 'admin';
+  must_change_password: boolean;
+}
+
+interface AuthState {
+  user: AuthUser | null;
+  loading: boolean; // true until the first /auth/me answers
+  login: (username: string, password: string) => Promise<void>;
+  signup: (username: string, password: string, confirm: string) => Promise<void>;
+  logout: () => Promise<void>;
+  changePassword: (current: string, next: string, confirm: string) => Promise<void>;
+  openAuth: (mode?: AuthMode) => void;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+type UserResponse = { user: AuthUser | null };
+
+export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [modal, setModal] = useState<AuthMode | null>(null);
+
+  useEffect(() => {
+    getJSON<UserResponse>('/auth/me')
+      .then((r) => setUser(r.user))
+      .catch(() => setUser(null))
+      .finally(() => setLoading(false));
+    const expired = () => setUser(null);
+    window.addEventListener(AUTH_EXPIRED, expired);
+    return () => window.removeEventListener(AUTH_EXPIRED, expired);
+  }, []);
+
+  const login = useCallback(async (username: string, password: string) => {
+    const r = await sendJSON<UserResponse>('POST', '/auth/login', { username, password });
+    setUser(r.user);
+  }, []);
+  const signup = useCallback(async (username: string, password: string, confirm: string) => {
+    const r = await sendJSON<UserResponse>('POST', '/auth/signup', { username, password, confirm });
+    setUser(r.user);
+  }, []);
+  const logout = useCallback(async () => {
+    try { await sendJSON('POST', '/auth/logout'); } finally { setUser(null); setModal(null); }
+  }, []);
+  const changePassword = useCallback(async (current: string, next: string, confirm: string) => {
+    const r = await sendJSON<UserResponse>('POST', '/auth/change-password', { current, new: next, confirm });
+    setUser(r.user);
+  }, []);
+  const openAuth = useCallback((mode: AuthMode = 'login') => setModal(mode), []);
+
+  // A temporary password (set by the admin) must be replaced before anything else.
+  const forced = !!user?.must_change_password;
+  const shown: AuthMode | null = forced ? 'change' : modal;
+
+  const value = useMemo(
+    () => ({ user, loading, login, signup, logout, changePassword, openAuth }),
+    [user, loading, login, signup, logout, changePassword, openAuth],
+  );
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {shown && <AuthModal key={shown} mode={shown} forced={forced} onMode={setModal} onClose={() => setModal(null)} />}
+    </AuthContext.Provider>
+  );
+};
+
+export const useAuth = (): AuthState => {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth outside AuthProvider');
+  return ctx;
+};

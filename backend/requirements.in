@@ -8,8 +8,8 @@ uvicorn==0.37.0
 pydantic==2.11.9
 python-dotenv==1.2.1
 
-# Auth (Supabase)
-supabase==2.24.0
+# Auth (password hashing; sessions are ours, in master.db)
+bcrypt==5.0.0
 
 # Data processing and models
 pandas==2.3.3

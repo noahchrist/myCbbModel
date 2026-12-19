@@ -7,7 +7,7 @@ import GameDetail from './GameDetail';
 export const TOP_N = 50;
 const BAR_H = 56; // the landing's docked bar (.lp-bar): keep an opened row below it
 
-const relDay = (day: string, today: string) =>
+export const relDay = (day: string, today: string) =>
   day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : day === addDays(today, -1) ? 'Yesterday' : '';
 
 const isTop = (g: GameSummary) =>
@@ -85,7 +85,7 @@ const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggl
 };
 
 /** The date the native picker opens on; clicking the day title opens it. */
-const DayPicker = ({ day, min, max, onPick, children }: {
+export const DayPicker = ({ day, min, max, onPick, children }: {
   day: string; min?: string | null; max?: string | null; onPick: (d: string) => void; children: React.ReactNode;
 }) => {
   const input = useRef<HTMLInputElement>(null);

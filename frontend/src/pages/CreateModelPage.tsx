@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { User } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabaseClient';
+import type { AuthUser as User } from '../lib/auth';
+import { apiFetch } from '../lib/api';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -76,8 +76,6 @@ const CreateModelPage = ({ user, onBack, onModelCreated }: CreateModelPageProps)
     
     setIsCreating(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
 
       const tenDigitArray = sliders.map(s => s.value - 1);
       for (let i = tenDigitArray.length - 1; i > 0; i--) {
@@ -105,12 +103,9 @@ const CreateModelPage = ({ user, onBack, onModelCreated }: CreateModelPageProps)
         rejectedNames: modelNames.filter(name => name !== selectedModelName)
       };
 
-      const response = await fetch(`${API_URL}/create-model`, {
+      const response = await apiFetch(`/create-model`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(modelData)
       });
 
