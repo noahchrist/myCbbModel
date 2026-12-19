@@ -157,7 +157,17 @@ ON CONFLICT(game_id) DO UPDATE SET
 """
 
 def upsert_game(conn, game, name_map, now, unmapped):
-    home, away = game["home_team"], game["away_team"]
+    """Insert a game, or refresh a stored one's tip time and kpids.
+
+    A stored game keeps the home/away orientation it was first seen with. The Odds API sometimes
+    lists a neutral-site game the other way round in one feed than in another (seen: scores feed
+    vs odds feed), so kpids, lines and scores must follow the stored home_team / away_team, never
+    the current payload's home/away. Returns (commence, home_team, away_team, reversed) where
+    reversed = this payload has the teams the other way round from the stored row.
+    """
+    row = conn.execute("SELECT home_team, away_team FROM games WHERE game_id = ?", (game["id"],)).fetchone()
+    home, away = row if row else (game["home_team"], game["away_team"])
+    reversed_ = row is not None and (game["home_team"], game["away_team"]) == (row[1], row[0])
     home_kpid, away_kpid = name_map.get(home), name_map.get(away)
     for name, kpid in ((home, home_kpid), (away, away_kpid)):
         if kpid is None:
@@ -167,16 +177,17 @@ def upsert_game(conn, game, name_map, now, unmapped):
         game["id"], SEASON, fmt_ts(commence), game_date_et(commence), home, away,
         home_kpid, away_kpid, fmt_ts(now),
     ))
-    return commence
+    return commence, home, away, reversed_
 
 
 def ingest_odds(conn, odds_data, name_map, now):
     """Returns (rows written, new games, already tipped, unchanged book lines, unmapped, rows per book)."""
-    unmapped, rows, started, unchanged, new_games = set(), 0, 0, 0, 0
+    unmapped, rows, started, unchanged, new_games, flipped = set(), 0, 0, 0, 0, 0
     per_book = {b: 0 for b in BOOKS}
     with conn:
         for game in odds_data:
-            commence = upsert_game(conn, game, name_map, now, unmapped)
+            commence, home, _, reversed_ = upsert_game(conn, game, name_map, now, unmapped)
+            flipped += reversed_
             tipped = commence <= now
 
             # After tip-off the feed carries live lines. Keep a quote only if the book last
@@ -185,7 +196,7 @@ def ingest_odds(conn, odds_data, name_map, now):
             lines = {}
             for book in BOOKS:
                 fields, last_update = extract_book(game.get("bookmakers", []), book,
-                                                   game["home_team"], cutoff=commence)
+                                                   home, cutoff=commence)
                 lines[book] = (tuple(fields.get(f) for f in ODDS_FIELDS), last_update)
             if tipped and not any(v is not None for vals, _ in lines.values() for v in vals):
                 started += 1
@@ -206,22 +217,28 @@ def ingest_odds(conn, odds_data, name_map, now):
             rows += game_rows
             if game_rows and not seen_before:
                 new_games += 1
+    if flipped:
+        logger.info(f"odds: {flipped} game(s) listed home/away reversed vs the stored row; stored orientation kept")
     return rows, new_games, started, unchanged, unmapped, per_book
 
 
 def ingest_scores(conn, scores_data, name_map, now):
-    unmapped, scored = set(), 0
+    """Write final scores by team name onto the stored row's home_team / away_team (see upsert_game:
+    the scores feed may list a game home/away the other way round from the odds feed)."""
+    unmapped, scored, flipped = set(), 0, 0
     with conn:
         for game in scores_data:
             if not game.get("completed"):
                 continue
-            home, away = game["home_team"], game["away_team"]
             by_name = {s["name"]: s["score"] for s in game.get("scores") or []}
-            if by_name.get(home) is None or by_name.get(away) is None:
+            if by_name.get(game["home_team"]) is None or by_name.get(game["away_team"]) is None:
                 continue
+            _, home, away, reversed_ = upsert_game(conn, game, name_map, now, unmapped)
+            if by_name.get(home) is None or by_name.get(away) is None:
+                logger.warning(f"scores: {game['id']} teams {sorted(by_name)} don't match stored {home} / {away}; skipped")
+                continue
+            flipped += reversed_
             home_score, away_score = int(by_name[home]), int(by_name[away])
-
-            upsert_game(conn, game, name_map, now, unmapped)
             conn.execute(
                 "UPDATE games SET home_score = ?, away_score = ?, pt_diff = ?, pt_total = ?, "
                 "is_completed = 1, scored_at = COALESCE(scored_at, ?) WHERE game_id = ?",
@@ -229,6 +246,8 @@ def ingest_scores(conn, scores_data, name_map, now):
                  fmt_ts(now), game["id"]),
             )
             scored += 1
+    if flipped:
+        logger.info(f"scores: {flipped} game(s) listed home/away reversed vs the stored row; scored by team name")
     return scored, unmapped
 
 

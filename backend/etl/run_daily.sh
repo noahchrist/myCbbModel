@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Daily collection: KenPom snapshot, then scores (odds are pulled by run_odds.sh). Run from cron (see COLLECTION.md).
-# Takes a lock so runs can never overlap; a failure in one step does not skip the other,
-# but the exit code is non-zero if either failed.
+# Daily collection: KenPom snapshot, KenPom fanmatch (game locations), AP/Coaches polls (weekly, idempotent daily), then scores (odds are pulled by run_odds.sh). Run from cron (see COLLECTION.md).
+# Takes a lock so runs can never overlap; a failure in one step does not skip the others,
+# but the exit code is non-zero if any failed.
 
 cd "$(dirname "$0")" || exit 1
 PY="../venv/bin/python"
@@ -14,5 +14,7 @@ fi
 
 rc=0
 "$PY" 10_kenpom_snapshot.py || rc=1
+"$PY" 12_kenpom_fanmatch.py || rc=1
+"$PY" 15_polls_snapshot.py || rc=1
 "$PY" 20_odds_snapshot.py --mode scores || rc=1
 exit $rc
