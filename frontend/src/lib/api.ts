@@ -6,7 +6,7 @@ export interface TeamSide {
   kpid: number | null;
   name: string;
   full_name: string;
-  rank: number | null; // KenPom overall rank (by adjusted efficiency margin)
+  ap_rank: number | null; // AP Top 25 rank in the latest poll before tip (null = unranked)
   score: number | null;
 }
 
@@ -91,6 +91,9 @@ export interface RecordBlock {
   avg_opp_pts: number | null;
   avg_total: number | null;
   avg_total_vs_line: number | null;
+  // league rank (1 = best cover margin / most over) and percentile, over the same window
+  avg_cover_margin_rank: { rank: number; pct: number } | null;
+  avg_total_vs_line_rank: { rank: number; pct: number } | null;
 }
 
 export interface TeamAnalysis {
@@ -127,6 +130,7 @@ export interface Pregame {
   game: GameSummary;
   kenpom: { snapshot: string | null; data_through: string | null; n_teams: number; stats: KenpomStat[] };
   teams: { away: TeamAnalysis; home: TeamAnalysis };
+  n_ranked_teams: number; // teams ranked for margin vs spread / total vs line
   books: BookLine[];
   movement: MovementPoint[];
   generated_at: string;
@@ -182,6 +186,13 @@ export const fmtSpread = (s: number | null | undefined) => {
   if (s === 0) return 'PK';
   const v = Number.isInteger(s * 2) ? s : Math.round(s * 100) / 100;
   return s > 0 ? `+${v}` : `${v}`;
+};
+
+/** 1 -> "1st", 2 -> "2nd", 3 -> "3rd", 11 -> "11th", 22 -> "22nd". */
+export const ordinal = (n: number) => {
+  const r100 = n % 100, r10 = n % 10;
+  const suf = r100 >= 11 && r100 <= 13 ? 'th' : r10 === 1 ? 'st' : r10 === 2 ? 'nd' : r10 === 3 ? 'rd' : 'th';
+  return `${n}${suf}`;
 };
 
 export const fmtNum = (n: number | null | undefined, digits = 1) =>

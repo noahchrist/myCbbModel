@@ -50,9 +50,15 @@ const GameDetail = ({ game }: { game: GameSummary }) => {
     <div className="gd">
       <Section title="Team comparison" note={<>
         <p>KenPom as of the morning of the game{data.kenpom.snapshot ? ` (${data.kenpom.snapshot})` : ''}. # = rank of {data.kenpom.n_teams};
-          green = better than the league median, red = worse; ↓ = lower is better. Tempo is not shaded.</p>
+          green = better than the league median, red = worse; ↓ = lower is better.</p>
+        <p>Tempo and possession length (average seconds per possession on offense and defense) are not shaded:
+          #1 = fastest tempo / shortest possessions. Effective height = inches above or below the D1 average,
+          weighted toward the frontcourt. Experience = average years in D1, weighted by minutes played.</p>
         <p>Records count games with a betting line only (games against non-D1 teams are not included).
           Lines are the consensus closing line (the number most of our books closed on).</p>
+        <p>Avg. margin vs spread and avg. total vs line are ranked against all {data.n_ranked_teams} teams over
+          the same window (season to date, or each team's own last 10 games). Margin vs spread is shaded like the
+          KenPom stats (green = covers by more than most teams); total vs line isn't shaded (#1 = most over).</p>
       </>}>
         <div className="gd-two">
           <KenpomTable stats={data.kenpom.stats} awayName={away} homeName={home} />

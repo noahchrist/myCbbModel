@@ -1,33 +1,39 @@
 @import url('https://fonts.googleapis.com/css2?family=Syne+Mono&display=swap');
 
 :root {
-  /* Brand */
-  --primary: #D85A30;
-  --primary-dark: #B5461F;
-  --primary-tint: #FBEBE3;
-  --secondary: #005030;
-  --secondary-dark: #003A23;
-  --secondary-tint: #E2EFE7;
+  /* Brand: sky blue primary, peach secondary, navy dark, two light blues. The character keeps its own colours
+     (WeightroomHero). Green / red (--success / --danger) only mean good / bad. */
+  --primary: #68ACE8;
+  --primary-dark: #3F8BCF;
+  --primary-tint: #E9F3FC;
+  --secondary: #E8A468;
+  --secondary-dark: #B8702F;  /* peach dark enough for text on white */
+  --secondary-tint: #FBEBDD;
+  --accent: #E8A468;          /* AP rank badges */
+  --dark: #09253E;
+  --light: #C1DDF6;
+  --lighter: #E9F3FC;
   /* Surfaces and text */
-  --background: #FAF7F2;
+  --background: #E9F3FC;
   --surface: #FFFFFF;
-  --surface-2: #F2EDE5;
-  --border: #E4DCCF;
-  --text-primary: #1F1D1A;
-  --text-secondary: #5B574F;
-  --text-muted: #8A847A;
+  --surface-2: #F2F8FD;
+  --border: #CFE0F0;
+  --text-primary: #09253E;
+  --text-secondary: #3E5670;
+  --text-muted: #6F8499;
   --success: #1E7A4C;
   --danger: #C0392B;
   --warning: #B8860B;
-  /* Chart series (validated for colour-blind separation on white) */
-  --team-away: #E0703F;
-  --team-home: #006B40;
-  --chart-ink: #2B2A28;
-  --chart-fill: #DCD4C7;
-  --chart-grid: #ECE6DC;
+  /* Chart series: aqua #68E8E4 (away) vs indigo (home, from #686CE8, darkened for lines on white).
+     Orange and teal stay off the analysis so green / red keep meaning good / bad. */
+  --team-away: #68E8E4;
+  --team-home: #4F54D6;
+  --chart-ink: #09253E;
+  --chart-fill: #D3E2F0;
+  --chart-grid: #E3ECF5;
   --radius: 8px;
-  --shadow: 0 1px 3px rgba(31,29,26,0.08);
-  --shadow-lg: 0 8px 28px rgba(31,29,26,0.12);
+  --shadow: 0 1px 3px rgba(9,37,62,0.08);
+  --shadow-lg: 0 8px 28px rgba(9,37,62,0.12);
 }
 
 * {
@@ -55,7 +61,7 @@ body {
 
 /* Header */
 .header {
-  background: var(--secondary);
+  background: var(--dark);
   color: #fff;
   position: fixed;
   top: 0;
@@ -195,7 +201,7 @@ body {
 .subnav-btn:hover { color: var(--text-primary); }
 
 .subnav-btn.active {
-  color: var(--secondary);
+  color: var(--secondary-dark);
   border-bottom-color: var(--primary);
 }
 
@@ -1587,7 +1593,7 @@ body {
 .tooltip-trigger {
   cursor: pointer;
   font-size: 0.875rem;
-  color: var(--secondary);
+  color: var(--secondary-dark);
   font-weight: bold;
   width: 18px;
   height: 18px;

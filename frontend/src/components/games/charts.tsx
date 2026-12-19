@@ -4,18 +4,19 @@ import {
   Tooltip, ReferenceLine,
 } from 'recharts';
 import type { LogEntry, MovementPoint } from '../../lib/api';
-import { fmtSpread, fmtSigned } from '../../lib/api';
+import { fmtSpread, fmtSigned, ordinal } from '../../lib/api';
 import { formatMonthDay, formatDateTime, formatDayShort, TZ } from '../../lib/time';
 
 // Series colours (mirrors the CSS variables; checked with the dataviz palette validator:
 // the away/home pair passes colour-blind separation on white).
 export const C = {
-  away: '#E0703F',
-  home: '#006B40',
-  ink: '#2B2A28',
-  fill: '#DCD4C7',
-  grid: '#ECE6DC',
-  axis: '#8A847A',
+  away: '#68E8E4', // aqua; = --team-away
+  home: '#4F54D6', // indigo; = --team-home
+  ink: '#09253E',
+  ref: '#09253E', // the betting line (navy), drawn over the team bars / margins
+  fill: '#D3E2F0',
+  grid: '#E3ECF5',
+  axis: '#6F8499',
 };
 
 const axisProps = {
@@ -97,7 +98,7 @@ export const TotalsChart = ({ entries, color, upcoming, upcomingTotal }: {
     <ChartLegend items={[
       { label: 'Points scored', color, kind: 'box' },
       { label: 'Opponent points', color: C.fill, kind: 'box' },
-      { label: 'Over/under', color: C.ink, kind: 'dot' },
+      { label: 'Over/under', color: C.ref, kind: 'dot' },
     ]} />
     <ResponsiveContainer width="100%" height={230}>
       <ComposedChart data={data} margin={{ top: 10, right: 8, bottom: 6, left: -8 }} barCategoryGap="22%">
@@ -123,12 +124,12 @@ export const TotalsChart = ({ entries, color, upcoming, upcomingTotal }: {
         <Bar dataKey="teamPts" stackId="pts" fill={color} name="Points scored" isAnimationActive={false} />
         <Bar dataKey="oppPtsBar" stackId="pts" fill={C.fill} name="Opponent points" radius={[4, 4, 0, 0]}
           isAnimationActive={false} />
-        <Line dataKey="line" name="Over/under" legendType="circle" stroke={C.ink} strokeWidth={2} connectNulls
+        <Line dataKey="line" name="Over/under" legendType="circle" stroke={C.ref} strokeWidth={2} connectNulls
           dot={(p: any) => p.value == null ? <g key={p.key} /> : (
             <circle key={p.key} cx={p.cx} cy={p.cy} r={p.payload.upcoming ? 5 : 4}
-              fill={p.payload.upcoming ? '#fff' : C.ink} stroke={C.ink} strokeWidth={2} />
+              fill={p.payload.upcoming ? '#fff' : C.ref} stroke={C.ref} strokeWidth={2} />
           )}
-          activeDot={{ r: 6, stroke: '#fff', strokeWidth: 2, fill: C.ink }} isAnimationActive={false} />
+          activeDot={{ r: 6, stroke: '#fff', strokeWidth: 2, fill: C.ref }} isAnimationActive={false} />
       </ComposedChart>
     </ResponsiveContainer>
     </>
@@ -151,7 +152,7 @@ export const AtsChart = ({ entries, color, upcoming, upcomingSpread }: {
     <>
     <ChartLegend items={[
       { label: 'Actual margin', color, kind: 'line' },
-      { label: 'Spread (expected margin)', color: C.ink, kind: 'dash' },
+      { label: 'Spread (expected margin)', color: C.ref, kind: 'dash' },
     ]} />
     <ResponsiveContainer width="100%" height={230}>
       <LineChart data={data} margin={{ top: 10, right: 8, bottom: 6, left: -8 }}>
@@ -177,11 +178,11 @@ export const AtsChart = ({ entries, color, upcoming, upcomingSpread }: {
             </TipBox>
           );
         }} />
-        <Line dataKey="expected" name="Spread (expected margin)" stroke={C.ink} strokeWidth={2}
+        <Line dataKey="expected" name="Spread (expected margin)" stroke={C.ref} strokeWidth={2}
           strokeDasharray="5 4" connectNulls isAnimationActive={false}
           dot={(p: any) => p.value == null ? <g key={p.key} /> : (
-            <circle key={p.key} cx={p.cx} cy={p.cy} r={4} fill={p.payload.upcoming ? '#fff' : C.ink}
-              stroke={C.ink} strokeWidth={2} />
+            <circle key={p.key} cx={p.cx} cy={p.cy} r={4} fill={p.payload.upcoming ? '#fff' : C.ref}
+              stroke={C.ref} strokeWidth={2} />
           )} />
         <Line dataKey="actual" name="Actual margin" stroke={color} strokeWidth={2} isAnimationActive={false}
           dot={{ r: 4, fill: color, stroke: '#fff', strokeWidth: 1.5 }} />
@@ -322,7 +323,7 @@ export const KenpomTrendChart = ({ stat, away, home, awayName, homeName }: {
   });
   const label = stat === 'adjO' ? 'Adj. offense' : 'Adj. defense';
   const line = (e: LogEntry | undefined, name: string) => e && e[`${stat}_pct`] != null ? (
-    <div>{name}: <b>{Math.round(e[`${stat}_pct`]!)}th pct</b> (#{e[`${stat}_rank`]}, {e[stat]})
+    <div>{name}: <b>{ordinal(Math.round(e[`${stat}_pct`]!))} pct</b> (#{e[`${stat}_rank`]}, {e[stat]})
       <span className="muted"> after {formatMonthDay(e.game_date)} {e.home ? 'vs' : '@'} {e.opponent}</span></div>
   ) : null;
   return (

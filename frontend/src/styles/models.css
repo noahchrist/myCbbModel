@@ -1,14 +1,14 @@
 /* Landing: Models panel (components/models). Builds on the games panel's .lp-panel / .sp-* styles in games.css.
-   Lists sit on the panel (text = currentColor); dense content (pick cards, model page, builder) sits in light
+   Lists sit on the panel (navy text = currentColor); dense content (pick cards, model page, builder) sits in light
    cards like the game analysis. Re-theme through the variables on .mp-scope and the light-card block below. */
 
 .mp-scope {
   --mp-line: color-mix(in srgb, currentColor 16%, transparent);
   --mp-soft: color-mix(in srgb, currentColor 8%, transparent);
   --mp-dim: color-mix(in srgb, currentColor 68%, transparent);
-  --mp-bar: #fff;
-  --mp-pos: #B9F5D0;
-  --mp-neg: #FFC2A6;
+  --mp-bar: var(--primary);
+  --mp-pos: var(--success);
+  --mp-neg: var(--danger);
 }
 .mp-scope .mp-pick, .mp-detail, .mp-builder, .mp-cards .mp-card-btn {
   --mp-line: var(--border);
@@ -31,17 +31,17 @@
 
 .mp-switch {
   padding: 0.5rem 1.1rem;
-  border: 1.5px solid #fff;
+  border: 1.5px solid var(--lp-ink);
   border-radius: 999px;
-  background: #fff;
-  color: var(--lp-green);
+  background: var(--lp-ink);
+  color: #fff;
   font: inherit;
   font-size: 0.9rem;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-.mp-switch:hover:not(:disabled) { background: none; color: #fff; }
-.mp-switch:focus-visible { outline: 2px dashed #fff; outline-offset: 2px; }
+.mp-switch:hover:not(:disabled) { background: none; color: var(--lp-ink); }
+.mp-switch:focus-visible { outline: 2px dashed var(--lp-ink); outline-offset: 2px; }
 .mp-switch:disabled { opacity: 0.45; cursor: default; }
 .mp-builder .mp-switch, .mp-detail .mp-switch { border-color: var(--text-primary); background: var(--text-primary); color: #fff; }
 .mp-builder .mp-switch:hover:not(:disabled), .mp-detail .mp-switch:hover:not(:disabled) { background: none; color: var(--text-primary); }
@@ -64,7 +64,7 @@
 .cp-game { font-size: 0.85rem; color: var(--mp-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-badge {
   align-self: flex-start; padding: 0.05rem 0.45rem; border-radius: 4px;
-  background: #fff; color: var(--lp-green); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase;
+  background: var(--lp-ink); color: #fff; font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase;
 }
 
 .cp-models { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.85rem; }
@@ -80,16 +80,15 @@
 .cp-clv { font-size: 0.75rem; }
 
 .cp-result { justify-self: start; padding: 0.1rem 0.5rem; border-radius: 4px; font-size: 0.8rem; background: var(--mp-line); white-space: nowrap; }
-.cp-result.win { background: #fff; color: var(--lp-green); font-weight: 700; }
-.cp-result.loss { background: rgba(0, 0, 0, 0.25); color: rgba(255, 255, 255, 0.85); }
+.cp-result.win { background: var(--success); color: #fff; font-weight: 700; }
+.cp-result.loss { background: rgba(192, 57, 43, 0.12); color: var(--danger); }
 .cp-result.pending { background: none; color: var(--mp-dim); padding-left: 0; }
-.mp-pick .cp-result.win, .mp-detail .cp-result.win { background: var(--success); color: #fff; }
-.mp-pick .cp-result.loss, .mp-detail .cp-result.loss { background: var(--surface-2); color: var(--danger); }
 
 .cp-detail {
   padding: 0.9rem 0.9rem 1.1rem;
   border-radius: 0 0 10px 10px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(9, 37, 62, 0.06);
+  animation: sp-open 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .cp-detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.5rem; }
 .cp-detail-head { margin: 0 0 0.6rem; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mp-dim); }
@@ -140,7 +139,7 @@
   font: inherit; text-align: left; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s;
 }
 .mp-card-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-lg); }
-.mp-card-btn:focus-visible { outline: 2px dashed #fff; outline-offset: 3px; }
+.mp-card-btn:focus-visible { outline: 2px dashed var(--lp-ink); outline-offset: 3px; }
 .mp-card-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .mp-card-name { font-size: 1.2rem; }
 .mp-badges { display: inline-flex; gap: 0.35rem; flex-wrap: wrap; }

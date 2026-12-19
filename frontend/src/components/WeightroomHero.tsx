@@ -64,7 +64,9 @@ KKKYYHHHHHHYYKKK
 
 export const COLORS = {
   coral: "#D85A30",
-  turf: "#1F7A4D",
+  sky: "#68ACE8",   // brand primary
+  navy: "#09253E",  // brand dark
+  light: "#E9F3FC", // page background (= --lighter)
   ink: "#141414",
   bone: "#EBEBEB",
   text: "#FFFFFF",
@@ -72,7 +74,7 @@ export const COLORS = {
 
 const PAL: Record<string, string> = {
   K: COLORS.coral, H: COLORS.coral, R: COLORS.coral,
-  G: "#8a8a8a", Y: COLORS.bone, E: COLORS.ink, B: COLORS.text, D: "#3C3C3C",  // B = body, white like the text
+  G: "#8a8a8a", Y: COLORS.bone, E: COLORS.ink, B: COLORS.text, D: "#3C3C3C",  // B = body, white
 };
 
 const FONT: Record<string, string[]> = {
@@ -115,7 +117,7 @@ export interface WeightroomHeroProps {
 }
 
 // Background: a radial vignette (lighter centre, deep edges) behind a transparent canvas.
-const BG_CENTER = "#2A9461", BG_MID = COLORS.turf, BG_EDGE = "#0C3F27";
+const BG_CENTER = "#F7FBFF", BG_MID = COLORS.light, BG_EDGE = "#B5D4F1";
 const BACKGROUND = `radial-gradient(120% 90% at 50% 42%, ${BG_CENTER} 0%, ${BG_MID} 45%, ${BG_EDGE} 100%)`;
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -164,7 +166,7 @@ export default function WeightroomHero({
     // One light source: a spotlight above and in front, to the right, is the only directional light, so every
     // shadow falls away from the same point. A soft sky/ground fill (no direction of its own) keeps the shaded
     // faces from going black. three r155+ uses physical units; decay 0 keeps the spot's brightness distance-free.
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x0b3d26, 1.15));
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x5d86b0, 1.15));
     const key = new THREE.SpotLight(0xffffff, 3.1, 0, 0.62, 0.35, 0);
     key.position.set(16, 30, 26);
     key.target.position.set(0, LOOK_Y - 1.5, 0);
@@ -187,7 +189,7 @@ export default function WeightroomHero({
     // Invisible floor that only shows shadows: grounds the lifter and catches the letters' shadows.
     const FLOOR_Y = -8.05;   // just under the lifter's feet (bottom row centre -7.5, half-box 0.47)
     const floorGeo = new THREE.CircleGeometry(30, 48);
-    const floorMat = new THREE.ShadowMaterial({ color: 0x03160d, opacity: 0.32 });
+    const floorMat = new THREE.ShadowMaterial({ color: 0x09253e, opacity: 0.24 });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR_Y; floor.receiveShadow = true;
     tilt.add(floor);
@@ -234,7 +236,7 @@ export default function WeightroomHero({
     ringGroup.add(ringMesh);
     const ringPts: Pt[] = cells.map(([sx, yy, dy], i) => {
       const a = sx / R;
-      ringMesh.setColorAt(i, col.set(COLORS.text));
+      ringMesh.setColorAt(i, col.set(COLORS.sky));   // the word: brand sky blue
       return { p: new THREE.Vector3(R * Math.sin(a), ringY + dy + yy * S, R * Math.cos(a)), q: new THREE.Quaternion().setFromAxisAngle(up, a) };
     });
     const ringSpeed = (Math.random() < 0.5 ? -1 : 1) * rand(0.00006, 0.00017);
@@ -283,7 +285,7 @@ export default function WeightroomHero({
     // Background: slow drifting voxels far behind the scene, with a little parallax.
     const N_DUST = isNarrow ? 40 : 90;
     const dustGeo = new THREE.BoxGeometry(1, 1, 1);
-    const dustMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, fog: false, depthWrite: false });
+    const dustMat = new THREE.MeshBasicMaterial({ color: 0x68ace8, transparent: true, opacity: 0.16, fog: false, depthWrite: false });
     const dust = new THREE.InstancedMesh(dustGeo, dustMat, N_DUST);
     const dustGroup = new THREE.Group(); dustGroup.add(dust); scene.add(dustGroup);
     const DUST_H = 90;

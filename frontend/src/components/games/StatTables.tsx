@@ -1,5 +1,5 @@
 import type { KenpomStat, StatCell, RecordBlock } from '../../lib/api';
-import { fmtSigned, fmtNum } from '../../lib/api';
+import { fmtSigned, fmtNum, ordinal } from '../../lib/api';
 
 /** Diverging shade: red below the league median, green above, neutral at the middle. */
 const shade = (cell: StatCell | null, direction: number) => {
@@ -11,12 +11,15 @@ const shade = (cell: StatCell | null, direction: number) => {
 
 const fmtStat = (key: string, v: number) => {
   if (key === 'adjEM') return `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+  if (key === 'aplOff' || key === 'aplDef') return `${v.toFixed(1)}s`;
+  if (key === 'effHeight') return `${v > 0 ? '+' : ''}${v.toFixed(1)}"`;
+  if (key === 'expRtg') return `${v.toFixed(2)} yr`;
   return v.toFixed(1);
 };
 
 const Cell = ({ cell, stat }: { cell: StatCell | null; stat: KenpomStat }) => (
   <td className="kp-cell" style={{ background: shade(cell, stat.direction) }}
-    title={cell ? `${Math.round(cell.pct)}th percentile` : undefined}>
+    title={cell ? `${ordinal(Math.round(cell.pct))} percentile` : undefined}>
     {cell ? (
       <>
         <span className="kp-val">{fmtStat(stat.key, cell.value)}</span>
@@ -56,23 +59,31 @@ export const KenpomTable = ({ stats, awayName, homeName }: {
 };
 
 const rec = (a: number, b: number, p: number) => `${a}–${b}${p ? `–${p}` : ''}`;
-const pctOf = (a: number, b: number) => (a + b ? `${Math.round((100 * a) / (a + b))}%` : '');
+
+type RecCell = { text: React.ReactNode; bg?: string; title?: string };
+
+/** A value with its league rank; shaded like the KenPom cells when the stat has a better direction. */
+const ranked = (text: string, r: { rank: number; pct: number } | null, direction: number): RecCell => ({
+  text: <>{text}{r && <span className="kp-rank">#{r.rank}</span>}</>,
+  bg: r ? shade({ value: 0, rank: r.rank, pct: r.pct }, direction) : undefined,
+  title: r ? `${ordinal(Math.round(r.pct))} percentile` : undefined,
+});
 
 export const RecordsTable = ({ away, home, awayName, homeName }: {
   away: { season: RecordBlock; last10: RecordBlock };
   home: { season: RecordBlock; last10: RecordBlock };
   awayName: string; homeName: string;
 }) => {
-  const rows: [string, (r: RecordBlock) => React.ReactNode][] = [
-    ['Record', r => `${r.wins}–${r.losses}`],
-    ['Against the spread', r => <>{rec(r.ats.W, r.ats.L, r.ats.P)} <span className="muted">{pctOf(r.ats.W, r.ats.L)}</span></>],
-    ['Avg. margin', r => fmtSigned(r.avg_margin)],
-    ['Avg. margin vs spread', r => fmtSigned(r.avg_cover_margin)],
-    ['Over / under', r => <>{rec(r.ou.O, r.ou.U, r.ou.P)} <span className="muted">{pctOf(r.ou.O, r.ou.U)} over</span></>],
-    ['Points for / against', r => `${fmtNum(r.avg_pts)} / ${fmtNum(r.avg_opp_pts)}`],
-    ['Avg. total', r => fmtNum(r.avg_total)],
-    ['Avg. total vs line', r => fmtSigned(r.avg_total_vs_line)],
+  const rows: [string, (r: RecordBlock) => RecCell][] = [
+    ['Record', r => ({ text: `${r.wins}–${r.losses}` })],
+    ['Against the spread', r => ({ text: rec(r.ats.W, r.ats.L, r.ats.P) })],
+    ['Avg. margin', r => ({ text: fmtSigned(r.avg_margin) })],
+    ['Avg. margin vs spread', r => ranked(fmtSigned(r.avg_cover_margin), r.avg_cover_margin_rank, 1)],
+    ['Over / under', r => ({ text: rec(r.ou.O, r.ou.U, r.ou.P) })],
+    ['Avg. total', r => ({ text: fmtNum(r.avg_total) })],
+    ['Avg. total vs line', r => ranked(fmtSigned(r.avg_total_vs_line), r.avg_total_vs_line_rank, 0)],
   ];
+  const td = (c: RecCell) => <td style={{ background: c.bg }} title={c.title}>{c.text}</td>;
   return (
     <div className="table-wrap">
       <table className="cmp-table records">
@@ -90,8 +101,8 @@ export const RecordsTable = ({ away, home, awayName, homeName }: {
           {rows.map(([label, f]) => (
             <tr key={label}>
               <th scope="row" className="stat-name left">{label}</th>
-              <td>{f(away.season)}</td><td>{f(away.last10)}</td>
-              <td>{f(home.season)}</td><td>{f(home.last10)}</td>
+              {td(f(away.season))}{td(f(away.last10))}
+              {td(f(home.season))}{td(f(home.last10))}
             </tr>
           ))}
         </tbody>

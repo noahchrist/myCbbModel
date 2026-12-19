@@ -108,7 +108,6 @@ const CommunityPicks = ({ day, today, onDay, actions }: {
           <button className="sp-icon" onClick={() => onDay(addDays(day, 1))} aria-label="Next day">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
           </button>
-          {day !== today && <button className="sp-pill" onClick={() => onDay(today)}>Today</button>}
           <HelpTip label="Community picks">
             <p>Every model's picks for the day, made in the morning at the consensus line (the number most books are on).</p>
             <p><b>Line → models</b>: the chance the line implies (margin removed), then the average chance over every model
