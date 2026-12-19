@@ -207,15 +207,13 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
           <button className="sp-icon" onClick={() => onDay(addDays(day, 1))} aria-label="Next day">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
           </button>
-          {day !== today && <button className="sp-pill" onClick={() => onDay(today)}>Today</button>}
         </div>
-        <div className="sp-seg" role="group" aria-label="Which games">
-          <button aria-pressed={!topOnly} onClick={() => onFilter(false)}>
-            All{slate ? ` (${slate.games.length})` : ''}
-          </button>
-          <button aria-pressed={topOnly} onClick={() => onFilter(true)}>
-            AP Top {TOP_N}{nTop !== null ? ` (${nTop})` : ''}
-          </button>
+        <div className="sp-switch" role="radiogroup" aria-label="Which games" data-on={topOnly ? 'top' : 'all'}>
+          <span className="sp-switch-thumb" aria-hidden="true" />
+          <button role="radio" aria-checked={!topOnly} onClick={() => onFilter(false)}
+            title={slate ? `${slate.games.length} games` : undefined}>All</button>
+          <button role="radio" aria-checked={topOnly} onClick={() => onFilter(true)}
+            title={nTop !== null ? `${nTop} games with an AP Top ${TOP_N} team` : undefined}>Top {TOP_N}</button>
         </div>
       </div>
 
