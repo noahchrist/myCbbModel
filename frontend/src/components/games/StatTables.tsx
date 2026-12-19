@@ -1,5 +1,5 @@
 import type { KenpomStat, StatCell, RecordBlock } from '../../lib/api';
-import { fmtSigned, fmtNum } from '../../lib/api';
+import { fmtSigned, fmtNum, ordinal } from '../../lib/api';
 
 /** Diverging shade: red below the league median, green above, neutral at the middle. */
 const shade = (cell: StatCell | null, direction: number) => {
@@ -19,7 +19,7 @@ const fmtStat = (key: string, v: number) => {
 
 const Cell = ({ cell, stat }: { cell: StatCell | null; stat: KenpomStat }) => (
   <td className="kp-cell" style={{ background: shade(cell, stat.direction) }}
-    title={cell ? `${Math.round(cell.pct)}th percentile` : undefined}>
+    title={cell ? `${ordinal(Math.round(cell.pct))} percentile` : undefined}>
     {cell ? (
       <>
         <span className="kp-val">{fmtStat(stat.key, cell.value)}</span>
@@ -66,7 +66,7 @@ type RecCell = { text: React.ReactNode; bg?: string; title?: string };
 const ranked = (text: string, r: { rank: number; pct: number } | null, direction: number): RecCell => ({
   text: <>{text}{r && <span className="kp-rank">#{r.rank}</span>}</>,
   bg: r ? shade({ value: 0, rank: r.rank, pct: r.pct }, direction) : undefined,
-  title: r ? `${Math.round(r.pct)}th percentile` : undefined,
+  title: r ? `${ordinal(Math.round(r.pct))} percentile` : undefined,
 });
 
 export const RecordsTable = ({ away, home, awayName, homeName }: {

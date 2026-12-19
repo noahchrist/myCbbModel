@@ -4,14 +4,13 @@ import { getJSON, fmtSpread, fmtNum } from '../../lib/api';
 import { addDays, formatDayLong, formatTime, zoneLabel } from '../../lib/time';
 import GameDetail from './GameDetail';
 
-export const TOP_N = 50;
+export const TOP_N = 25; // AP Top 25
 const BAR_H = 56; // the landing's docked bar (.lp-bar): keep an opened row below it
 
 export const relDay = (day: string, today: string) =>
   day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : day === addDays(today, -1) ? 'Yesterday' : '';
 
-const isTop = (g: GameSummary) =>
-  (g.away.rank !== null && g.away.rank <= TOP_N) || (g.home.rank !== null && g.home.rank <= TOP_N);
+const isTop = (g: GameSummary) => g.away.ap_rank !== null || g.home.ap_rank !== null;
 
 /** "Duke -7.5" from the consensus home spread. */
 const spreadLabel = (g: GameSummary) => {
@@ -21,8 +20,64 @@ const spreadLabel = (g: GameSummary) => {
   return `${fav} ${fmtSpread(-Math.abs(g.spread))}`;
 };
 
+/** AP Top 25 rank, only for ranked teams. */
 const Rank = ({ rank }: { rank: number | null }) =>
-  rank === null ? <span className="sp-rank empty" /> : <span className={`sp-rank ${rank <= TOP_N ? 'top' : ''}`}>{rank}</span>;
+  rank === null ? null : <span className="sp-rank" title={`AP #${rank}`}>{rank}</span>;
+
+/** One line of text that never wraps: its font shrinks (down to `min` px) until it fits its container. */
+const FitLine = ({ max, min, children }: { max: number; min: number; children: React.ReactNode }) => {
+  const box = useRef<HTMLSpanElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const b = box.current, l = line.current;
+    if (!b || !l) return;
+    const fit = () => {
+      l.style.fontSize = `${max}px`;
+      const avail = b.clientWidth, need = l.offsetWidth;
+      if (need > avail && avail > 0) l.style.fontSize = `${Math.max(min, Math.floor((max * avail / need) * 10) / 10)}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    // the web font is wider than the fallback: refit once it has loaded
+    document.fonts?.ready.then(fit);
+    document.fonts?.addEventListener('loadingdone', fit);
+    return () => { ro.disconnect(); document.fonts?.removeEventListener('loadingdone', fit); };
+  }, [max, min, children]);
+  return <span ref={box} className="sp-fit"><span ref={line} className="sp-fit-line">{children}</span></span>;
+};
+
+/** The open game's title, one centred row: "11:00 AM · SYRACUSE @ PROVIDENCE (-2.5) · O/U 142.5", the line on the favourite. */
+const HeroTitle = ({ g }: { g: GameSummary }) => {
+  const final = g.status === 'final' && g.home.score !== null;
+  const favSide = g.spread === null || g.spread === 0 ? null : g.spread < 0 ? 'home' : 'away';
+  const team = (side: 'away' | 'home') => {
+    const t = g[side];
+    const won = final && t.score! > g[side === 'home' ? 'away' : 'home'].score!;
+    return (
+      <span className={`sp-hero-team ${won ? 'won' : ''} ${final && !won ? 'lost' : ''}`}>
+        {t.ap_rank !== null && <span className="sp-hero-rank">#{t.ap_rank}</span>}
+        <span className="sp-hero-name">{t.name}</span>
+        {final && <span className="sp-hero-score">{t.score}</span>}
+        {favSide === side && <span className="sp-hero-line">({fmtSpread(-Math.abs(g.spread!))})</span>}
+        {side === 'home' && g.spread === 0 && <span className="sp-hero-line">(PK)</span>}
+      </span>
+    );
+  };
+  return (
+    <span className="sp-hero">
+      <FitLine max={25} min={9}>
+        <span className="sp-hero-time">{formatTime(g.commence_time)}</span>
+        <span className="sp-hero-sep" aria-hidden>·</span>
+        {team('away')}<span className="sp-hero-at">@</span>{team('home')}
+        {g.total !== null && <>
+          <span className="sp-hero-sep" aria-hidden>·</span>
+          <span className="sp-hero-ou">O/U {fmtNum(g.total)}</span>
+        </>}
+      </FitLine>
+    </span>
+  );
+};
 
 const StatusCell = ({ g }: { g: GameSummary }) => {
   if (g.status === 'final' && g.result) {
@@ -60,15 +115,16 @@ const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggl
 
   return (
     <li ref={ref} className={`sp-row ${open ? 'open' : ''}`}>
-      <button className="sp-main" onClick={onToggle} aria-expanded={open}>
+      <button className={`sp-main ${open ? 'sp-main-open' : ''}`} onClick={onToggle} aria-expanded={open}>
+        {open ? <HeroTitle g={g} /> : <>
         <span className="sp-time">{formatTime(g.commence_time)}</span>
         <span className="sp-teams">
           <span className={`sp-team ${awayWon ? 'won' : ''}`}>
-            <Rank rank={g.away.rank} /><span className="sp-name">{g.away.name}</span>
+            <span className="sp-who"><Rank rank={g.away.ap_rank} /><span className="sp-name">{g.away.name}</span></span>
             {final && <span className="sp-score">{g.away.score}</span>}
           </span>
           <span className={`sp-team ${homeWon ? 'won' : ''}`}>
-            <Rank rank={g.home.rank} /><span className="sp-name"><span className="sp-at">@ </span>{g.home.name}</span>
+            <span className="sp-who"><Rank rank={g.home.ap_rank} /><span className="sp-name"><span className="sp-at">@ </span>{g.home.name}</span></span>
             {final && <span className="sp-score">{g.home.score}</span>}
           </span>
         </span>
@@ -77,6 +133,7 @@ const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggl
           <span className="sp-total">{g.total === null ? '' : `O/U ${fmtNum(g.total)}`}</span>
         </span>
         <StatusCell g={g} />
+        </>}
         <span className="sp-chevron" aria-hidden><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" /></svg></span>
       </button>
       {open && <div className="sp-detail"><GameDetail game={g} /></div>}
@@ -105,7 +162,7 @@ export const DayPicker = ({ day, min, max, onPick, children }: {
 };
 
 /**
- * The landing's Games panel: day navigation, all / KenPom top-50 filter, and every game of the day.
+ * The landing's Games panel: day navigation, all / AP Top 25 filter, and every game of the day.
  * Clicking a game expands its full pre-game analysis in place. The parent keeps day, filter and the open
  * game in the URL.
  */
@@ -145,7 +202,7 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
           </button>
           <DayPicker day={day} min={slate?.season_first} max={slate?.season_last} onPick={onDay}>
             <span className="sp-day-title">{formatDayLong(day)}</span>
-            <span className="sp-day-sub">{[relDay(day, today), `times in ${zoneLabel()}`].filter(Boolean).join(' · ')}</span>
+            {relDay(day, today) && <span className="sp-day-sub">{relDay(day, today)}</span>}
           </DayPicker>
           <button className="sp-icon" onClick={() => onDay(addDays(day, 1))} aria-label="Next day">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
@@ -157,7 +214,7 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
             All{slate ? ` (${slate.games.length})` : ''}
           </button>
           <button aria-pressed={topOnly} onClick={() => onFilter(true)}>
-            KenPom top {TOP_N}{nTop !== null ? ` (${nTop})` : ''}
+            AP Top {TOP_N}{nTop !== null ? ` (${nTop})` : ''}
           </button>
         </div>
       </div>
@@ -165,13 +222,12 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
       {error && <p className="lp-empty">Couldn't load games ({error}).</p>}
       {!error && !slate && <p className="lp-empty">Loading games…</p>}
       {slate && games.length === 0 && (
-        <p className="lp-empty">{slate.games.length ? `No top-${TOP_N} teams play on this day.` : 'No games with lines on this day.'}</p>
+        <p className="lp-empty">{slate.games.length ? `No AP Top ${TOP_N} teams play on this day.` : 'No games with lines on this day.'}</p>
       )}
       {games.length > 0 && (
         <>
           <div className="sp-head" aria-hidden>
-            <span>Tip</span><span>Matchup <span className="sp-dim">(KenPom rank)</span></span>
-            <span>Line <span className="sp-dim">(consensus)</span></span><span>Status</span><span />
+            <span>Tip ({zoneLabel()})</span><span>Matchup</span><span>Line</span><span>Status</span><span />
           </div>
           <ul className="sp-list">
             {games.map(g => (

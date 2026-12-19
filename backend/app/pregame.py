@@ -273,9 +273,25 @@ def _rank_pct(values, direction):
     return out
 
 
-def _team_ranks(kp):
-    """kpid -> overall rank by adjusted efficiency margin (KenPom's own ordering)."""
-    return {k: rp[0] for k, rp in _rank_pct({k: t["adjEM"] for k, t in kp.items()}, 1).items()}
+def _ap_polls(conn, season):
+    """The season's AP Top 25 polls, oldest first: [(poll_date, {kpid: rank})].
+    Empty if collect.db has no polls table yet (it's created by the ETL's 15_polls_snapshot)."""
+    try:
+        rows = conn.execute(
+            "SELECT poll_date, kpid, rank FROM polls WHERE season = ? AND poll = 'ap' "
+            "AND rank IS NOT NULL AND kpid IS NOT NULL ORDER BY poll_date", (season,)).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    polls = {}
+    for poll_date, kpid, rank in rows:
+        polls.setdefault(poll_date, {})[kpid] = rank
+    return sorted(polls.items())
+
+
+def _ap_at(polls, ts):
+    """kpid -> AP rank in the latest poll released before `ts` (UTC timestamp string)."""
+    i = bisect_right([d for d, _ in polls], ts)
+    return polls[i - 1][1] if i else {}
 
 
 # ---------------------------------------------------------------- games
@@ -319,7 +335,7 @@ def _summary(g, kp, ranks, books, now_ts):
         "kpid": g[f"{s}_kpid"],
         "name": _team_name(kp, g[f"{s}_kpid"], g[f"{s}_team"]),
         "full_name": g[f"{s}_team"],
-        "rank": ranks.get(g[f"{s}_kpid"]),
+        "ap_rank": ranks.get(g[f"{s}_kpid"]),  # AP Top 25 at tip (None = unranked)
         "score": g[f"{s}_score"],
     }
     fd = books.get("fanduel", [])
@@ -350,7 +366,7 @@ def get_slate(day):
         snaps = _snapshot_dates(conn, season)
         snap = _snapshot_for_day(snaps, day)
         kp = _kenpom(conn, season, snap) if snap else {}
-        ranks = _team_ranks(kp)
+        polls = _ap_polls(conn, season)
         lines = _load_lines(conn, [g["game_id"] for g in games])
         # Days with games, so the date picker can skip empty days.
         bounds = conn.execute("SELECT MIN(commence_time_utc), MAX(commence_time_utc) FROM games WHERE season = ?",
@@ -361,7 +377,8 @@ def get_slate(day):
         "kenpom_snapshot": snap,
         "season_first": bounds[0] and _central_date(bounds[0]),
         "season_last": bounds[1] and _central_date(bounds[1]),
-        "games": [_summary(g, kp, ranks, lines.get(g["game_id"], {}), now_ts) for g in games],
+        "games": [_summary(g, kp, _ap_at(polls, g["commence_time_utc"]), lines.get(g["game_id"], {}), now_ts)
+                  for g in games],
     }
 
 
@@ -494,7 +511,7 @@ def get_pregame(game_id):
         snaps = _snapshot_dates(conn, season)
         snap = _snapshot_for_day(snaps, _central_date(tip))
         kp = _kenpom(conn, season, snap) if snap else {}
-        ranks = _team_ranks(kp)
+        ranks = _ap_at(_ap_polls(conn, season), tip)
 
         logs = {s: _team_log(conn, g[f"{s}_kpid"], season, tip) if g[f"{s}_kpid"] is not None else []
                 for s in ("away", "home")}

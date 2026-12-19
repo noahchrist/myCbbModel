@@ -4,7 +4,7 @@ import {
   Tooltip, ReferenceLine,
 } from 'recharts';
 import type { LogEntry, MovementPoint } from '../../lib/api';
-import { fmtSpread, fmtSigned } from '../../lib/api';
+import { fmtSpread, fmtSigned, ordinal } from '../../lib/api';
 import { formatMonthDay, formatDateTime, formatDayShort, TZ } from '../../lib/time';
 
 // Series colours (mirrors the CSS variables; checked with the dataviz palette validator:
@@ -322,7 +322,7 @@ export const KenpomTrendChart = ({ stat, away, home, awayName, homeName }: {
   });
   const label = stat === 'adjO' ? 'Adj. offense' : 'Adj. defense';
   const line = (e: LogEntry | undefined, name: string) => e && e[`${stat}_pct`] != null ? (
-    <div>{name}: <b>{Math.round(e[`${stat}_pct`]!)}th pct</b> (#{e[`${stat}_rank`]}, {e[stat]})
+    <div>{name}: <b>{ordinal(Math.round(e[`${stat}_pct`]!))} pct</b> (#{e[`${stat}_rank`]}, {e[stat]})
       <span className="muted"> after {formatMonthDay(e.game_date)} {e.home ? 'vs' : '@'} {e.opponent}</span></div>
   ) : null;
   return (

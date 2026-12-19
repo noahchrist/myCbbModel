@@ -57,7 +57,7 @@ const LandingPage = () => {
   const dateParam = params.get('date');
   const day = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
   const openId = params.get('game');
-  const topOnly = params.get('filter') === 'top50';
+  const topOnly = ['top25', 'top50'].includes(params.get('filter') ?? ''); // top50 = old KenPom-filter links
   const [tab, setTab] = useState<Tab>('games');
 
   // Games state lives in the URL (?date=&filter=&game=), so a game can be linked and Back works for days.
@@ -162,7 +162,7 @@ const LandingPage = () => {
               <div id="lp-games" role="tabpanel" aria-labelledby="lp-tab-games" aria-hidden={tab !== 'games'} inert={tab !== 'games'}>
                 <SlatePanel day={day} today={today} topOnly={topOnly} openId={openId}
                   onDay={(d) => setParam('date', d === today ? null : d, true)}
-                  onFilter={(top) => setParam('filter', top ? 'top50' : null)}
+                  onFilter={(top) => setParam('filter', top ? 'top25' : null)}
                   onToggle={(id) => setParam('game', openId === id ? null : id)}
                   onLoaded={onSlateLoaded} />
               </div>

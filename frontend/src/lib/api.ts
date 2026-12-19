@@ -6,7 +6,7 @@ export interface TeamSide {
   kpid: number | null;
   name: string;
   full_name: string;
-  rank: number | null; // KenPom overall rank (by adjusted efficiency margin)
+  ap_rank: number | null; // AP Top 25 rank in the latest poll before tip (null = unranked)
   score: number | null;
 }
 
@@ -186,6 +186,13 @@ export const fmtSpread = (s: number | null | undefined) => {
   if (s === 0) return 'PK';
   const v = Number.isInteger(s * 2) ? s : Math.round(s * 100) / 100;
   return s > 0 ? `+${v}` : `${v}`;
+};
+
+/** 1 -> "1st", 2 -> "2nd", 3 -> "3rd", 11 -> "11th", 22 -> "22nd". */
+export const ordinal = (n: number) => {
+  const r100 = n % 100, r10 = n % 10;
+  const suf = r100 >= 11 && r100 <= 13 ? 'th' : r10 === 1 ? 'st' : r10 === 2 ? 'nd' : r10 === 3 ? 'rd' : 'th';
+  return `${n}${suf}`;
 };
 
 export const fmtNum = (n: number | null | undefined, digits = 1) =>
