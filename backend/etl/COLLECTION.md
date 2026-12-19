@@ -8,7 +8,7 @@ Everything is stored in UTC. `SEASON` is hardcoded in `common.py` (KenPom `y` va
 |---|---|---|
 | `kenpom_raw` | season, snapshot_date, kpid | raw stats (columns = `KENPOM_STATS` in `common.py`; a column added there is added to both kenpom tables on the next connect); same-day re-run replaces that day. `aplOff` / `aplDef` = average possession length in seconds (from `ratings`), collected from 2026-12-18 and backfilled for every earlier snapshot from the raw payloads |
 | `kenpom_norm` | season, snapshot_date, kpid | z-scores of the above (old ETL's method) |
-| `games` | game_id | identity from odds feed; final score written once. `site` = where the game is played from `home_team`'s side: `home` / `semi_home` / `neutral` / `semi_away` / `away` (`away` = the odds feed has the teams the wrong way round), set from fanmatch; `kp_game_id` links the fanmatch row |
+| `games` | game_id | identity from odds feed; home/away fixed at first sight (later payloads that list the teams the other way round are mapped by team name: kpids, lines and scores always follow `home_team` / `away_team`); final score written once. `site` = where the game is played from `home_team`'s side: `home` / `semi_home` / `neutral` / `semi_away` / `away` (`away` = the odds feed has the teams the wrong way round), set from fanmatch; `kp_game_id` links the fanmatch row |
 | `kenpom_fanmatch` | season, game_date, kp_game_id | KenPom's game list per date: `location` (`Home` / `Semi-Home` / `Neutral`, for KenPom's `home` team), team kpids, and KenPom's pre-game prediction (`home_pred`, `visitor_pred`, `home_wp`, `pred_tempo`). Backfilled for the 2025-26 season (whose games aren't in `games`; join by date + kpids) |
 | `kenpom_fanmatch_pulls` | game_date | dates pulled (including dates with no games), so a backfill resumes |
 | `odds_lines` | game_id, book, pulled_at | one row per game + book + pull; append-only, change-only per book (a row only when that book's line changed); pre-game lines only. First row ≈ opening line seen, last row before tip ≈ closing line. An all-null row = the book took the game off the board. `last_update` is the book's own quote time; `book` is the Odds API key |
@@ -35,6 +35,9 @@ FanDuel/DraftKings history starts 2026-11-01; the other six start when the multi
   poll has fewer than 25 ranked teams. `--backfill` loads every week of the current season (1 call per week);
   `--replay FILE` re-ingests a saved payload (`raw/polls/`). Team match: ESPN "<school> <nickname>" = the Odds API
   name in teamsMaster, else school = KenPom name / altNames, else "State" -> "St.".
+- `repair_reversed_games.py [--dry-run]` — one-off (2026-12-19): swaps kpids and scores back for games stored with
+  the scores feed's reversed orientation (`home_kpid` = teamsMaster kpid of `away_team`), clears `site`; run
+  `12_kenpom_fanmatch.py --rematch` after. Re-runnable.
 - `backfill_kenpom_apl.py [--dry-run]` — one-off: fills `aplOff` / `aplDef` for existing snapshots from the
   raw payload each was built from (matched by `loaded_at` = the payload's timestamp). Writes only those two columns; re-runnable.
   Pattern for backfilling any other field that was in the KenPom responses but not stored.
