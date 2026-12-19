@@ -118,9 +118,41 @@ CREATE TABLE IF NOT EXISTS games (
     pt_diff INTEGER,
     pt_total INTEGER,
     first_seen_at TEXT NOT NULL,
-    scored_at TEXT
+    scored_at TEXT,
+    site TEXT,
+    kp_game_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_games_date ON games (game_date_et);
+
+-- KenPom fanmatch: every D1 game on a date, with KenPom's location and its pre-game prediction.
+-- location is KenPom's word for its `home` team: 'Home', 'Semi-Home' (e.g. playing in its own
+-- city at a neutral arena) or 'Neutral'. A re-pull of a date replaces that date's rows.
+CREATE TABLE IF NOT EXISTS kenpom_fanmatch (
+    season INTEGER NOT NULL,
+    game_date TEXT NOT NULL,
+    kp_game_id INTEGER NOT NULL,
+    loaded_at TEXT NOT NULL,
+    home TEXT,
+    visitor TEXT,
+    home_kpid INTEGER,
+    visitor_kpid INTEGER,
+    location TEXT,
+    home_rank INTEGER,
+    visitor_rank INTEGER,
+    home_pred REAL,
+    visitor_pred REAL,
+    home_wp REAL,
+    pred_tempo REAL,
+    thrill_score REAL,
+    PRIMARY KEY (season, game_date, kp_game_id)
+);
+
+-- One row per date pulled from fanmatch (also dates with no games), so a backfill can resume.
+CREATE TABLE IF NOT EXISTS kenpom_fanmatch_pulls (
+    game_date TEXT PRIMARY KEY,
+    pulled_at TEXT NOT NULL,
+    n_games INTEGER NOT NULL
+);
 
 -- One row per game, book and pull; change-only per (game, book). An all-null row means the
 -- book took the game off the board before tip. last_update = the book's own quote time.
@@ -203,7 +235,7 @@ WHERE g.commence_time_utc <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 CREATE VIEW games_current AS
 SELECT g.game_id, g.season, g.commence_time_utc, g.game_date_et AS game_date,
        g.is_completed, g.home_kpid, g.away_kpid, g.home_team, g.away_team,
-       g.home_score, g.away_score, g.pt_diff, g.pt_total,
+       g.home_score, g.away_score, g.pt_diff, g.pt_total, g.site,
        MAX(o.pulled_at) AS load_datetime,
        COUNT(o.home_spread) AS n_books_spread, AVG(o.home_spread) AS avg_home_spread,
        COUNT(o.over) AS n_books_total, AVG(o.over) AS avg_total,
@@ -289,9 +321,13 @@ def _migrate_wide_odds(conn):
     return written
 
 
+# Columns added to games after it was first created (site + kp_game_id: 2026-12-18, fanmatch).
+GAMES_ADDED_COLUMNS = [("site", "TEXT"), ("kp_game_id", "INTEGER")]
+
+
 def _add_kenpom_columns(conn):
-    """CREATE TABLE IF NOT EXISTS never adds columns: add any KENPOM_STATS column an older table lacks.
-    Returns the columns added."""
+    """CREATE TABLE IF NOT EXISTS never adds columns: add any KENPOM_STATS column an older table
+    lacks, and any GAMES_ADDED_COLUMNS column an older games table lacks. Returns the columns added."""
     added = []
     for table in ("kenpom_raw", "kenpom_norm"):
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
@@ -299,6 +335,11 @@ def _add_kenpom_columns(conn):
             if col not in have:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} REAL")
                 added.append(f"{table}.{col}")
+    have = {r[1] for r in conn.execute("PRAGMA table_info(games)")}
+    for col, typ in GAMES_ADDED_COLUMNS:
+        if col not in have:
+            conn.execute(f"ALTER TABLE games ADD COLUMN {col} {typ}")
+            added.append(f"games.{col}")
     return added
 
 
