@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Daily collection: KenPom snapshot, KenPom fanmatch (game locations), AP/Coaches polls (weekly, idempotent daily), then scores (odds are pulled by run_odds.sh). Run from cron (see COLLECTION.md).
+# Daily collection: KenPom snapshot, KenPom fanmatch (game locations), AP/Coaches polls (weekly, idempotent daily), then scores (odds are pulled by run_odds.sh), then
+# the model engine's daily picks (app.engine.daily: picks at the morning line, train_games refresh, grading). Run from cron (see COLLECTION.md).
 # Takes a lock so runs can never overlap; a failure in one step does not skip the others,
 # but the exit code is non-zero if any failed.
 
@@ -17,4 +18,5 @@ rc=0
 "$PY" 12_kenpom_fanmatch.py || rc=1
 "$PY" 15_polls_snapshot.py || rc=1
 "$PY" 20_odds_snapshot.py --mode scores || rc=1
+(cd .. && venv/bin/python -m app.engine.daily) || rc=1
 exit $rc

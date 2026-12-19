@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { NavLink, Link, Outlet } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 
-/** Site header + page frame for the /models pages. Login opens the shared modal (lib/auth.tsx). */
+/** Site header + page frame for the account page (/models/account). Login opens the shared modal (lib/auth.tsx). */
 const Layout = () => {
   const { user, openAuth } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -37,7 +37,7 @@ const Layout = () => {
           </Link>
           <nav className="nav" aria-label="Main">
             <NavLink to="/" end state={{ toGames: true }} className={navClass}>Games</NavLink>
-            <NavLink to="/models" className={navClass}>Models</NavLink>
+            <NavLink to="/" end state={{ toModels: true }} className={navClass}>Models</NavLink>
           </nav>
           <div className="header-right">
             {user ? (
@@ -58,7 +58,7 @@ const Layout = () => {
 
       <nav className={`nav-mobile ${mobileMenuOpen ? 'open' : ''}`} aria-label="Main (mobile)">
         <NavLink to="/" end state={{ toGames: true }} className={navClass} onClick={closeMenu}>Games</NavLink>
-        <NavLink to="/models" className={navClass} onClick={closeMenu}>Models</NavLink>
+        <NavLink to="/" end state={{ toModels: true }} className={navClass} onClick={closeMenu}>Models</NavLink>
         {user ? (
           <NavLink to="/models/account" className={navClass} onClick={closeMenu}>Account</NavLink>
         ) : (

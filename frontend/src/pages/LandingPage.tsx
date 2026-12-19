@@ -58,7 +58,8 @@ const LandingPage = () => {
   const day = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
   const openId = params.get('game');
   const topOnly = params.get('filter') === 'top50';
-  const [tab, setTab] = useState<Tab>('games');
+  const toModels = !!(location.state as { toModels?: boolean } | null)?.toModels;
+  const [tab, setTab] = useState<Tab>(toModels ? 'models' : 'games');
 
   // Games state lives in the URL (?date=&filter=&game=), so a game can be linked and Back works for days.
   const setParam = (k: string, v: string | null, push = false) => {
@@ -102,7 +103,7 @@ const LandingPage = () => {
   // (?game=) scrolls its own row into view instead.
   const pendingScroll = useRef(
     !params.has('game') &&
-    (params.has('date') || params.has('filter') || !!(location.state as { toGames?: boolean } | null)?.toGames),
+    (params.has('date') || params.has('filter') || toModels || !!(location.state as { toGames?: boolean } | null)?.toGames),
   );
   const onSlateLoaded = () => {
     if (!pendingScroll.current) return;

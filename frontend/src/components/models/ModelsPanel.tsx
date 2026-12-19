@@ -1,33 +1,43 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
-import ModelsPage from '../../pages/ModelsPage';
 import CommunityPicks from './CommunityPicks';
+import MyModels from './MyModels';
+import ModelDetail from './ModelDetail';
+import ModelBuilder from './ModelBuilder';
 import '../../styles/models.css';
 
+type View = { name: 'community' } | { name: 'mine' } | { name: 'model'; id: number } | { name: 'build' };
+
 /**
- * The landing's Models panel. Shows Community Picks for the day (shared with the Games panel's day);
- * the My Models button at the top right swaps in the user's own models, where they also build one.
+ * The landing's Models panel. Community Picks for the day (shared with the Games panel's day) by
+ * default; My Models (top right) swaps in the user's models, a model's picks, and the builder.
  */
 const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay: (d: string) => void }) => {
-  const [view, setView] = useState<'community' | 'mine'>('community');
+  const [view, setView] = useState<View>({ name: 'community' });
+  const [listKey, setListKey] = useState(0);   // remount the list after a create / delete
   const { user, loading, openAuth } = useAuth();
 
-  if (view === 'community') {
+  if (view.name === 'community') {
     return (
       <CommunityPicks day={day} today={today} onDay={onDay}
-        actions={<button className="mp-switch" onClick={() => setView('mine')}>My Models</button>} />
+        actions={<button className="mp-switch" onClick={() => setView({ name: 'mine' })}>My Models</button>} />
     );
   }
 
+  const title = view.name === 'build' ? 'Build a model' : 'My Models';
+  const back = view.name === 'mine'
+    ? <button className="sp-pill" onClick={() => setView({ name: 'community' })}>← Community Picks</button>
+    : <button className="sp-pill" onClick={() => setView({ name: 'mine' })}>← My Models</button>;
+
   return (
-    <div className="lp-panel mp">
+    <div className="lp-panel mp mp-scope">
       <div className="sp-toolbar">
-        <button className="sp-pill" onClick={() => setView('community')}>← Community Picks</button>
-        <h2 className="mp-title">My Models</h2>
+        {back}
+        <h2 className="mp-title">{title}</h2>
+        {user && view.name === 'mine' && <Link className="sp-pill mp-account" to="/models/account">Account</Link>}
       </div>
-      {user ? (
-        <div className="mp-card"><ModelsPage user={user} /></div>
-      ) : loading ? null : (
+      {!user ? (loading ? null : (
         <div className="lp-empty mp-out">
           <p>Log in to see how your models are doing and to build a new one.</p>
           <p className="cp-jump">
@@ -35,6 +45,13 @@ const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay:
             <button className="sp-pill" onClick={() => openAuth('signup')}>Create account</button>
           </p>
         </div>
+      )) : view.name === 'mine' ? (
+        <MyModels key={listKey} onOpen={(id) => setView({ name: 'model', id })} onBuild={() => setView({ name: 'build' })} />
+      ) : view.name === 'model' ? (
+        <ModelDetail id={view.id} onDeleted={() => { setListKey(k => k + 1); setView({ name: 'mine' }); }} />
+      ) : (
+        <ModelBuilder onCancel={() => setView({ name: 'mine' })}
+          onCreated={(m) => { setListKey(k => k + 1); setView({ name: 'model', id: m.id }); }} />
       )}
     </div>
   );

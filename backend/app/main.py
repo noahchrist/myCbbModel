@@ -11,7 +11,8 @@ from . import auth
 from .auth import User, current_user
 from .games import get_games_by_date
 from . import pregame
-from . import community
+from . import models_api
+from .engine.store import ensure_schema as ensure_engine_schema
 from .models import (
     get_model_names, get_user_models, create_model,
     get_community_models, delete_model, get_model_history, get_todays_top_picks, get_model_daily_picks,
@@ -22,6 +23,8 @@ from .models import (
 app = FastAPI()
 auth.ensure_auth_schema()
 app.include_router(auth.router)  # /auth/me, /auth/signup, /auth/login, /auth/logout, /auth/change-password
+ensure_engine_schema()
+app.include_router(models_api.router)  # /models/*, /community-picks/{date} (model engine)
 
 origins = [
     "http://localhost:5173",
@@ -63,18 +66,7 @@ def pregame_analysis(game_id: str):
     except pregame.NotFound:
         raise HTTPException(status_code=404, detail="game not found")
 
-# Models tab: Community Picks (reads master.db, read-only).
-@app.get("/community-picks/{date}")
-def community_picks(date: str):
-    """Every model's picks for a day (YYYY-MM-DD, or 'today' in Central time), grouped by game and pick."""
-    if date == "today":
-        date = pregame.today_central()
-    try:
-        _date.fromisoformat(date)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
-    return community.get_community_picks(date)
-
+# Legacy model endpoints (season-2026 / March Madness tables), kept until the new Models tab ships.
 @app.get("/model-names")
 async def model_names():
     return await get_model_names()
