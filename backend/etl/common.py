@@ -133,6 +133,29 @@ CREATE TABLE IF NOT EXISTS odds_lines (
     PRIMARY KEY (game_id, book, pulled_at)
 );
 
+-- AP Top 25 ('ap') and Coaches Poll ('usa') from ESPN, one row per ranked or vote-receiving team
+-- per weekly poll (rank NULL = receiving votes). season_type 2 = regular season, 3 = postseason.
+CREATE TABLE IF NOT EXISTS polls (
+    season INTEGER NOT NULL,
+    season_type INTEGER NOT NULL,
+    week INTEGER NOT NULL,
+    poll TEXT NOT NULL,
+    espn_id TEXT NOT NULL,
+    week_label TEXT,
+    poll_date TEXT,
+    last_updated TEXT,
+    kpid INTEGER,
+    team TEXT,
+    rank INTEGER,
+    previous_rank INTEGER,
+    points REAL,
+    first_place_votes INTEGER,
+    record TEXT,
+    loaded_at TEXT NOT NULL,
+    PRIMARY KEY (season, season_type, week, poll, espn_id)
+);
+CREATE INDEX IF NOT EXISTS idx_polls_kpid ON polls (kpid, poll_date);
+
 CREATE TABLE IF NOT EXISTS etl_runs (
     run_id INTEGER PRIMARY KEY AUTOINCREMENT,
     script TEXT NOT NULL,
