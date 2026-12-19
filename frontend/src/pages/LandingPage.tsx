@@ -139,7 +139,11 @@ const LandingPage = () => {
       <header className="lp-bar" aria-hidden={!docked} inert={!docked}>
         <div className="lp-bar-inner">
           <button className="lp-bar-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="weightroom.io, back to top">
-            weightroom.io
+            <picture className="lp-bar-logo">
+              <source srcSet="/logo.png" media="(prefers-reduced-motion: reduce)" />
+              <img src="/logo-lift.gif" alt="" width={34} height={34} />
+            </picture>
+            <span>weightroom.io</span>
           </button>
           <div className="lp-bar-right">
             <Toggle tab={tab} onChange={pickFromBar} docked />
@@ -151,7 +155,6 @@ const LandingPage = () => {
       <section className="lp-launch" ref={sectionRef} aria-label="Games and models">
         <div className="lp-inner">
           <div className="lp-head" ref={headRef}>
-            <p className="lp-kicker reveal">weightroom.io</p>
             <div className="reveal" style={{ '--d': '120ms' } as React.CSSProperties}>
               <Toggle tab={tab} onChange={setTab} />
             </div>

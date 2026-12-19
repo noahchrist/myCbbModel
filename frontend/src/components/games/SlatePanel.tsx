@@ -121,11 +121,11 @@ const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggl
         <span className="sp-teams">
           <span className={`sp-team ${awayWon ? 'won' : ''}`}>
             <span className="sp-who"><Rank rank={g.away.ap_rank} /><span className="sp-name">{g.away.name}</span></span>
-            {final && <span className="sp-score">{g.away.score}</span>}
+            <span className="sp-score">{final ? g.away.score : ''}</span>
           </span>
           <span className={`sp-team ${homeWon ? 'won' : ''}`}>
             <span className="sp-who"><Rank rank={g.home.ap_rank} /><span className="sp-name"><span className="sp-at">@ </span>{g.home.name}</span></span>
-            {final && <span className="sp-score">{g.home.score}</span>}
+            <span className="sp-score">{final ? g.home.score : ''}</span>
           </span>
         </span>
         <span className="sp-line">

@@ -22,10 +22,10 @@
 .lp-account-btn {
   max-width: 10rem;
   padding: 0.35rem 0.85rem;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border: 1.5px solid rgba(9, 37, 62, 0.55);
   border-radius: 999px;
   background: none;
-  color: #fff;
+  color: var(--lp-ink);
   font: inherit;
   font-size: 0.8rem;
   overflow: hidden;
@@ -33,8 +33,8 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.lp-account-btn:hover { border-color: #fff; background: rgba(255, 255, 255, 0.1); }
-.lp-account-btn:focus-visible { outline: 2px dashed #fff; outline-offset: 2px; }
+.lp-account-btn:hover { border-color: var(--lp-ink); background: rgba(9, 37, 62, 0.06); }
+.lp-account-btn:focus-visible { outline: 2px dashed var(--lp-ink); outline-offset: 2px; }
 .lp-account-menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -45,7 +45,7 @@
   padding: 0.35rem;
   border-radius: 10px;
   background: var(--surface);
-  box-shadow: 0 12px 28px rgba(4, 36, 21, 0.3);
+  box-shadow: 0 12px 28px rgba(9, 37, 62, 0.18);
 }
 .lp-account-menu button {
   padding: 0.55rem 0.75rem;
