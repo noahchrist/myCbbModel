@@ -52,6 +52,8 @@ export interface Pick {
   commence_time: string;
   home_team: string;
   away_team: string;
+  home_short: string;
+  away_short: string;
   bet_type: 'spread' | 'total';
   side: 'home' | 'away' | 'over' | 'under';
   pick: string;
@@ -80,6 +82,7 @@ export interface LifterColors { hair: string; weights: string; belt: string; acc
 
 export interface ModelSummary {
   id: number;
+  bankroll: { day: string; bankroll: number }[];
   colors: LifterColors;
   name: string;
   base: BaseKey;

@@ -67,8 +67,7 @@ const CommunityPicks = ({ day, today, onDay, actions, children }: {
     return () => ctl.abort();
   }, [day]);
 
-  const sub = [relDay(day, today), data && data.picks.length ? `${data.picks.length} community pick${data.picks.length === 1 ? '' : 's'} · ${data.n_models} models` : '']
-    .filter(Boolean).join(' · ');
+  const sub = relDay(day, today);
 
   return (
     <div className="lp-panel sp cp mp-scope">

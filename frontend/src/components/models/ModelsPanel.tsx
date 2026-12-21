@@ -55,7 +55,7 @@ const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay:
       )) : view.name === 'mine' ? (
         <MyModels key={listKey} onOpen={(id) => setView({ name: 'model', id, from: 'mine' })} onBuild={() => setView({ name: 'build' })} />
       ) : view.name === 'model' ? (
-        <ModelDetail id={view.id} onDeleted={() => { setListKey(k => k + 1); setView({ name: 'mine' }); }} />
+        <ModelDetail id={view.id} day={day} today={today} onDay={onDay} onDeleted={() => { setListKey(k => k + 1); setView({ name: 'mine' }); }} />
       ) : (
         <ModelBuilder onCancel={() => setView({ name: 'mine' })}
           onCreated={(m) => { setListKey(k => k + 1); setView({ name: 'model', id: m.id, from: 'mine' }); }} />

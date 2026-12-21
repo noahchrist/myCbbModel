@@ -1,20 +1,25 @@
-import { Fragment, useEffect, useState } from 'react';
-import { apiFetch, getJSON, fmtPrice } from '../../lib/api';
-import { formatDayShort } from '../../lib/time';
+import { useEffect, useState } from 'react';
+import { apiFetch, getJSON } from '../../lib/api';
+import { addDays, formatDayLong } from '../../lib/time';
+import { DayPicker, relDay } from '../games/SlatePanel';
 import type { ModelDetail as Detail } from '../../lib/models';
-import { pct, pts, record, signedPct, tone, units } from '../../lib/models';
-import PickCard, { ResultTag } from './PickCard';
-import { StatTiles } from './MyModels';
+import PickCard from './PickCard';
+import StatTiles from './StatTiles';
+import Lifter, { colorVars } from './Lifter';
+import BankrollChart from './BankrollChart';
 
-const PAGE = 25;
-
-/** One of the user's models: stats, today's picks with their reasons, history, settings. */
-const ModelDetail = ({ id, onDeleted }: { id: number; onDeleted: () => void }) => {
+/** One of the user's models, in its colours. Top to bottom: name + day picker (the panel's shared day,
+ *  so it moves with the Games / Community day), that day's picks (best EV first, tap to open), season
+ *  stats, bankroll chart, settings, and its archetype / base / risk last. */
+const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
+  id: number; day: string; today: string; onDay: (d: string) => void; onDeleted: () => void;
+}) => {
   const [m, setM] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
-  const [shown, setShown] = useState(PAGE);
   const [confirm, setConfirm] = useState(false);
+  const [openPick, setOpenPick] = useState<number | null>(null);
+
+  useEffect(() => setOpenPick(null), [day]);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -27,64 +32,57 @@ const ModelDetail = ({ id, onDeleted }: { id: number; onDeleted: () => void }) =
   if (error) return <p className="lp-empty">Couldn't load this model ({error}).</p>;
   if (!m) return <p className="lp-empty">Loading model…</p>;
 
-  const today = m.picks.filter(p => p.pick_day === m.today);
-  const history = m.picks.filter(p => p.pick_day !== m.today);
+  const picks = m.picks.filter(p => p.pick_day === day).sort((a, b) => b.ev - a.ev);
+  const first = m.picks.length ? m.picks.reduce((a, p) => (p.pick_day < a ? p.pick_day : a), m.picks[0].pick_day) : null;
+  const n = picks.length;
+  const sub = relDay(day, today);
   const del = async () => {
     const r = await apiFetch(`/models/${id}`, { method: 'DELETE' });
     if (r.ok) onDeleted();
   };
 
   return (
-    <div className="mp-detail">
+    <div className="mp-detail mc-themed" style={colorVars(m.colors)}>
       <header className="mp-detail-head">
-        <h3 className="mp-detail-name">{m.name}</h3>
-        <span className="mp-badges">
-          <span className="mp-badge mp-arch">{m.archetype}</span><span className="mp-badge">{m.base_label}</span><span className="mp-badge">{m.risk_label}</span>
-        </span>
+        <div className="mp-detail-title">
+          <Lifter colors={m.colors} size={48} offset={m.id * 337} />
+          <h3 className="mp-detail-name">{m.name}</h3>
+        </div>
+        <div className="sp-daynav mp-daynav">
+          <button className="sp-icon" onClick={() => onDay(addDays(day, -1))} aria-label="Previous day">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+          </button>
+          <DayPicker day={day} min={first} onPick={onDay}>
+            <span className="sp-day-title">{formatDayLong(day)}</span>
+            <span className="sp-day-sub">{sub || '\u00a0'}</span>
+          </DayPicker>
+          <button className="sp-icon" onClick={() => onDay(addDays(day, 1))} aria-label="Next day">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+          </button>
+        </div>
       </header>
-      <StatTiles s={m.stats} />
-      <p className="mp-dim mp-note">
-        Spreads {record(m.by_type.spread)} ({units(m.by_type.spread.units)}) · Totals {record(m.by_type.total)} ({units(m.by_type.total.units)}).
-        Stakes are a share of a fixed 100-unit bankroll. Picks before the model was built are what it would have picked that morning.
-      </p>
 
       <section>
-        <h4 className="mp-h">Today's picks</h4>
-        {today.length === 0
-          ? <p className="mp-dim">No picks today. Picks are made each morning around 6 AM Central, at the line most books are on, and only when the edge is worth a bet.</p>
-          : <div className="mp-pick-grid">{today.map(p => <PickCard key={p.id} p={p} />)}</div>}
+        <h4 className="mp-h">Picks</h4>
+        {n > 0
+          ? <ul className="mp-pick-grid">{picks.map(p => (
+              <PickCard key={p.id} p={p} open={openPick === p.id} onToggle={() => setOpenPick(openPick === p.id ? null : p.id)} />
+            ))}</ul>
+          : <p className="mp-dim mp-nopicks">{day > m.today
+              ? 'Picks are made the morning of the games, around 6 AM Central.'
+              : day === m.today
+                ? 'No picks today. Picks are made each morning around 6 AM Central, only when the edge is worth a bet.'
+                : first !== null && day < first ? 'This model has no picks before this day.' : 'No picks on this day.'}</p>}
       </section>
 
       <section>
-        <h4 className="mp-h">History</h4>
-        {history.length === 0 ? <p className="mp-dim">No picks yet.</p> : (
-          <div className="mp-table-wrap">
-            <table className="mp-table">
-              <thead>
-                <tr><th>Day</th><th>Pick</th><th>Close</th><th>CLV</th><th>EV</th><th>Stake</th><th>Result</th><th>Units</th></tr>
-              </thead>
-              <tbody>
-                {history.slice(0, shown).map(p => (
-                  <Fragment key={p.id}>
-                    <tr className={open === p.id ? 'open' : ''} onClick={() => setOpen(open === p.id ? null : p.id)}
-                      tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(open === p.id ? null : p.id); }}>
-                      <td>{formatDayShort(p.pick_day)}</td>
-                      <td className="mp-td-pick">{p.pick} <span className="mp-dim">{fmtPrice(p.price)}</span></td>
-                      <td>{p.close_line === null ? '–' : p.bet_type === 'total' ? p.close_line : pts(p.close_line)}</td>
-                      <td className={tone(p.clv_pts)}>{pts(p.clv_pts)}</td>
-                      <td>{signedPct(p.ev)}</td>
-                      <td>{p.stake.toFixed(2)}u</td>
-                      <td><ResultTag result={p.result} /></td>
-                      <td className={tone(p.units)}>{units(p.units, 2)}</td>
-                    </tr>
-                    {open === p.id && <tr className="mp-tr-card"><td colSpan={8}><PickCard p={p} /></td></tr>}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-            {history.length > shown && <button className="sp-pill" onClick={() => setShown(shown + PAGE)}>Show more</button>}
-          </div>
-        )}
+        <h4 className="mp-h">Season</h4>
+        <StatTiles s={m.stats} row />
+      </section>
+
+      <section>
+        <h4 className="mp-h">Bankroll</h4>
+        <BankrollChart series={m.bankroll} height={220} xCount={6} />
       </section>
 
       <section>
@@ -101,7 +99,6 @@ const ModelDetail = ({ id, onDeleted }: { id: number; onDeleted: () => void }) =
           ))}
           <li><span>Market trust</span><span className="mp-slider-read"><span style={{ width: `${m.settings.trust * 10}%` }} /></span><span className="mp-dim">{m.settings.trust}</span></li>
         </ul>
-        <p className="mp-dim mp-note">Home court is worth {m.home_court} pts in this model. Win rate needed at −110: {pct(110 / 210)}.</p>
         <div className="mp-build-row">
           {!confirm
             ? <button className="sp-pill" onClick={() => setConfirm(true)}>Delete model</button>
@@ -110,6 +107,10 @@ const ModelDetail = ({ id, onDeleted }: { id: number; onDeleted: () => void }) =
                 <button className="sp-pill" onClick={() => setConfirm(false)}>Keep</button></>}
         </div>
       </section>
+
+      <span className="mp-badges mp-detail-style">
+        <span className="mp-badge mp-arch">{m.archetype}</span><span className="mp-badge">{m.base_label}</span><span className="mp-badge">{m.risk_label}</span>
+      </span>
     </div>
   );
 };

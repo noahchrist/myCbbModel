@@ -9,7 +9,7 @@ import json
 import re
 import statistics
 from collections import Counter, defaultdict
-from datetime import date as date_cls
+from datetime import date as date_cls, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -63,8 +63,23 @@ def _pick_text(r):
     return f"{team} {'+' if r['line'] > 0 else ''}{r['line']:g}" if r["line"] else f"{team} PK"
 
 
+_SHORT = {}
+
+
+def short_name(team):
+    """School name without the mascot ("St. John's Red Storm" -> "St. John's"), from teamsMaster."""
+    if not _SHORT:
+        conn = common.master(readonly=True)
+        try:
+            _SHORT.update(conn.execute("SELECT theoddsTeamName, teamName FROM teamsMaster "
+                                       "WHERE theoddsTeamName IS NOT NULL AND teamName IS NOT NULL").fetchall())
+        finally:
+            conn.close()
+    return _SHORT.get(team) or team
+
+
 def _pick_out(r):
-    return {
+    return {"home_short": short_name(r["home_team"]), "away_short": short_name(r["away_team"]),
         "id": r["id"], "game_id": r["game_id"], "pick_day": r["pick_day"], "commence_time": r["commence_time"],
         "home_team": r["home_team"], "away_team": r["away_team"], "bet_type": r["bet_type"], "side": r["side"],
         "pick": _pick_text(r), "line": r["line"], "price": r["price"], "market_prob": r["market_prob"],
@@ -125,9 +140,28 @@ def _labels(base, risk):
             "archetype": common.ARCHETYPES[(base, risk)]}
 
 
+def _bankroll(rows):
+    """[{day, bankroll}]: 100 units the day before the model's first pick day, then every calendar day
+    to its last graded one: 100 + units won on picks made through that day (quiet days carry over)."""
+    graded = [r for r in rows if r["result"] and r["result"] != "void"]
+    if not graded:
+        return []
+    by_day = defaultdict(float)
+    for r in graded:
+        by_day[r["pick_day"]] += r["units"] or 0
+    d, end = date_cls.fromisoformat(min(r["pick_day"] for r in rows)), date_cls.fromisoformat(max(by_day))
+    bank = common.BANKROLL
+    out = [{"day": (d - timedelta(days=1)).isoformat(), "bankroll": bank}]   # the starting 100
+    while d <= end:
+        bank += by_day.get(d.isoformat(), 0.0)
+        out.append({"day": d.isoformat(), "bankroll": round(bank, 2)})
+        d += timedelta(days=1)
+    return out
+
+
 def _model_out(m, rows):
     s = json.loads(m["settings"])
-    return {"colors": lifter_colors(s, m["seed"]), "id": m["id"], "name": m["name"], "base": m["base"], **_labels(m["base"], s["risk"]),
+    return {"bankroll": _bankroll(rows), "colors": lifter_colors(s, m["seed"]), "id": m["id"], "name": m["name"], "base": m["base"], **_labels(m["base"], s["risk"]),
             "created_at": m["created_at"], "settings": s,
             "stats": _stats(rows)}
 
@@ -187,7 +221,7 @@ def my_models(user: User = Depends(current_user)):
 def all_models(user: User | None = Depends(optional_user)):
     """Every active model's season record for the public model cards: name, owner, base, risk and
     bet types, plus stats. No sliders, coefficients or picks (those stay owner-only). `all` = the
-    same stats over every model's picks together. Best units first."""
+    same stats over every model's picks together. Best ROI first (no graded picks last)."""
     conn = common.master(readonly=True)
     try:
         ms = conn.execute("""SELECT m.*, u.username FROM models m JOIN users u ON u.id = m.user_id
@@ -206,7 +240,7 @@ def all_models(user: User | None = Depends(optional_user)):
                     "base": m["base"], **_labels(m["base"], s["risk"]),
                     "risk": s["risk"],
                     "created_at": m["created_at"], "stats": _stats(picks[m["id"]])})
-    out.sort(key=lambda x: (-x["stats"]["units"], x["name"]))
+    out.sort(key=lambda x: (x["stats"]["roi"] is None, -(x["stats"]["roi"] or 0), x["name"]))
     every = [r for rows in picks.values() for r in rows]
     return {"models": out, "all": _stats(every), "picks_from": common.BACKFILL_START}
 
