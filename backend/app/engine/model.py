@@ -1,6 +1,11 @@
 """Features, fit, predict with sliders, explain.
 
-Spread model: margin (home - away) ~ site + the 23 home-away stat differences.
+Spread model: margin (home - away) ~ site + the 23 home-away stat differences + two nonlinear
+terms in the efficiency gap (em = adjOffEff + adjDefEff difference: em*|em| and em^3). Margins grow
+faster than linearly in mismatches; without them the model ran ~10% flatter than the line in 25+ pt
+games and took the underdog in nearly all of them (study 2026-12-21: same skill last season, more
+this season, ~1/3 fewer big-dog picks). A blanket stretch to the market's scale was tested and
+dropped: it fit this season but cost a quarter of last season's skill.
 Total model:  (total - league-average total) ~ site + the 23 home+away sums + tempo x efficiency.
 Both are ridge (alpha 100) with an intercept, trained with the base model's mix of sample weights
 on a random 80% of the rows chosen by the model's seed. Coefficients are stored as JSON.
@@ -19,7 +24,8 @@ from sklearn.linear_model import Ridge
 from .common import (BASES, CAT_KEYS, CATEGORIES, RECENT_SOURCE, RIDGE_ALPHA, STAT_CATEGORY, STATS,
                      SUBSAMPLE, utc_now)
 
-SPREAD_FEATURES = ["site"] + STATS
+SPREAD_FEATURES = ["site"] + STATS + ["em_sq", "em_cu"]
+NONLINEAR = ("em_sq", "em_cu")      # split between offense and defense by each side's share of em
 TOTAL_FEATURES = ["site"] + STATS + ["tempo_x_off", "tempo_x_def"]
 FEATURE_CATEGORY = dict(STAT_CATEGORY, tempo_x_off="pace", tempo_x_def="pace")
 
@@ -29,6 +35,10 @@ def features(df, kind):
     for s in STATS:
         h, a = df[f"h_{s}"].astype(float), df[f"a_{s}"].astype(float)
         X[s] = h - a if kind == "spread" else h + a
+    if kind == "spread":
+        em = X["adjOffEff"] + X["adjDefEff"]
+        X["em_sq"] = em * em.abs()
+        X["em_cu"] = em ** 3
     if kind == "total":
         tempo = df["h_adjTempo"].astype(float) + df["a_adjTempo"].astype(float)
         X["tempo_x_off"] = tempo * (df["h_adjOffEff"].astype(float) + df["a_adjOffEff"].astype(float))
@@ -97,10 +107,20 @@ def components(coefs, df, sliders=None):
         m = coefs[kind]
         X = features(df, kind)
         cat = {c: np.zeros(len(df)) for c in CAT_KEYS}
+        if kind == "spread":
+            d_off, d_def = X["adjOffEff"].values, X["adjDefEff"].values
+            em = d_off + d_def
+            with np.errstate(divide="ignore", invalid="ignore"):
+                off_share = np.where(em != 0, d_off / em, 0.5)
         for f in m["features"]:
             if f == "site":
                 continue
-            cat[FEATURE_CATEGORY[f]] += m["coef"][f] * X[f].values
+            v = m["coef"][f] * X[f].values
+            if f in NONLINEAR:
+                cat["offense"] += v * off_share
+                cat["defense"] += v * (1 - off_share)
+            else:
+                cat[FEATURE_CATEGORY[f]] += v
         home = m["coef"]["site"] * X["site"].values
         tilt = {c: np.zeros(len(df)) for c in CAT_KEYS}
         for c, r in m.get("reach", {}).items():
