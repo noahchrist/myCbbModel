@@ -56,28 +56,23 @@
 
 /* ---------------------------------------------------------------- community picks */
 
-.sp-head.cp-main, .sp-main.cp-main {
-  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) 6.5rem 4.5rem 4.5rem 5.5rem 1.25rem;
-}
-.cp-pick { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.cp-pick-name { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cp-game { font-size: 0.85rem; color: var(--mp-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cp-badge {
-  align-self: flex-start; padding: 0.05rem 0.45rem; border-radius: 4px;
-  background: var(--lp-ink); color: #fff; font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase;
-}
-
-.cp-models { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.85rem; }
-.cp-count { color: var(--mp-dim); }
-.cp-count b { color: currentColor; font-size: 1rem; }
-.cp-bar { display: block; height: 6px; border-radius: 3px; background: var(--mp-line); overflow: hidden; }
-.cp-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--mp-bar); }
-.cp-against { font-size: 0.75rem; color: var(--mp-neg); }
+.sp-main.cp-main { grid-template-columns: minmax(0, 1fr) auto 1.25rem; }
+.cp-pick { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cp-game { font-size: 0.82rem; color: var(--mp-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-pick-name { font-size: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-bar { display: block; height: 8px; border-radius: 4px; background: var(--mp-line); overflow: hidden; }
+.cp-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--mp-bar); }
 
 .cp-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cp-mlabel { display: none; font-size: 0.75rem; color: var(--mp-dim); } /* stands in for the column header on phones */
-.cp-res { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.cp-clv { font-size: 0.75rem; }
+.cp-res { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.cp-ev { font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; color: color-mix(in srgb, var(--primary) 40%, var(--dark)); }
+/* settled picks: the whole row turns green / red (push / void stay neutral) */
+.cp-row.res-win { background: color-mix(in srgb, var(--success) 20%, #fff); }
+.cp-row.res-win:hover, .cp-row.res-win.open { background: color-mix(in srgb, var(--success) 26%, #fff); }
+.cp-row.res-loss { background: color-mix(in srgb, var(--danger) 18%, #fff); }
+.cp-row.res-loss:hover, .cp-row.res-loss.open { background: color-mix(in srgb, var(--danger) 24%, #fff); }
+.cp-row.res-win .cp-game, .cp-row.res-loss .cp-game { color: var(--text-primary); }
+.cp-row.res-win .cp-detail, .cp-row.res-loss .cp-detail { background: rgba(255, 255, 255, 0.45); }
 
 .cp-result { justify-self: start; padding: 0.1rem 0.5rem; border-radius: 4px; font-size: 0.8rem; background: var(--mp-line); white-space: nowrap; }
 .cp-result.win { background: var(--success); color: #fff; font-weight: 700; }
@@ -90,11 +85,16 @@
   background: rgba(9, 37, 62, 0.06);
   animation: sp-open 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.cp-detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.5rem; }
 .cp-detail-head { margin: 0 0 0.6rem; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mp-dim); }
-.cp-detail-note { margin: 0.6rem 0 0; font-size: 0.8rem; color: var(--mp-dim); }
-.cp-spread { list-style: none; margin: 0; padding: 0; max-height: 11rem; overflow: auto; font-size: 0.85rem; }
-.cp-spread li { display: grid; grid-template-columns: 4rem 6rem auto; gap: 0.75rem; padding: 0.2rem 0; border-bottom: 1px solid var(--mp-line); font-variant-numeric: tabular-nums; }
+.cp-detail-note { font-size: 0.8rem; color: var(--mp-dim); }
+.cp-tiers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+.cp-tier { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) 4.5rem; gap: 0.75rem; align-items: center; }
+.cp-tier-label { font-size: 0.9rem; }
+.cp-tier-n { font-size: 0.85rem; color: var(--mp-dim); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-tier-n b { color: var(--text-primary); font-size: 1rem; }
+.cp-tier.t1 .cp-bar > span { background: var(--dark); }
+.cp-tier.t2 .cp-bar > span { background: var(--primary); }
+.cp-tier.t3 .cp-bar > span { background: color-mix(in srgb, var(--primary) 40%, transparent); }
 .cp-empty p { margin: 0 0 0.75rem; }
 .cp-jump { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
@@ -201,25 +201,14 @@
   .mp-builder { grid-template-columns: minmax(0, 1fr); }
   .mp-preview { position: static; }
   .mp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cp-detail-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 768px) {
-  .sp-main.cp-main {
-    grid-template-columns: minmax(0, 1fr) auto 1.25rem;
-    grid-template-areas: "pick res chev" "models models chev" "probs ev chev" "stake stake chev";
-    row-gap: 0.45rem;
-    padding: 0.75rem 0.5rem;
-  }
-  .cp-pick { grid-area: pick; }
-  .cp-models { grid-area: models; }
-  .cp-probs { grid-area: probs; }
-  .cp-ev { grid-area: ev; justify-self: end; }
-  .cp-stake { grid-area: stake; }
-  .cp-res { grid-area: res; align-items: flex-end; }
-  .cp .sp-chevron { grid-area: chev; }
+  .sp-main.cp-main { padding: 0.75rem 0.5rem; }
+  .cp-res { align-items: flex-end; }
+  .cp-game, .cp-pick-name { white-space: normal; }
+  .cp-tier { grid-template-columns: 3rem minmax(0, 1fr) 4rem; gap: 0.5rem; }
   .mp-switch { align-self: center; }
-  .cp-mlabel { display: inline; }
   .mp-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mp-choices { grid-template-columns: minmax(0, 1fr); }
   .mp-cats li { grid-template-columns: minmax(0, 1fr) 5.5rem; }
@@ -228,3 +217,31 @@
   .mp-sliders input[type='range'] { grid-column: 1 / -1; grid-row: 2; }
   .mp-settings li { grid-template-columns: 8rem minmax(0, 1fr) 1.5rem; }
 }
+
+/* ---------------------------------------------------------------- all models (public model cards) */
+
+.mp-actions { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+.am-note { margin: 0 4px 0.75rem; font-size: 0.85rem; }
+.am-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.9rem; }
+.am-card {
+  --mp-line: var(--border); --mp-soft: var(--surface-2); --mp-dim: var(--text-muted);
+  display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem 1.1rem; min-width: 0;
+  border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); color: var(--text-primary);
+}
+.am-total { border-top: 4px solid var(--secondary); }
+.am-mine { outline: 2px solid var(--primary); outline-offset: -2px; padding: 0; }
+.am-open {
+  display: flex; flex-direction: column; gap: 0.6rem; width: 100%; height: 100%; padding: 1rem 1.1rem;
+  border: 0; border-radius: 12px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.am-open:hover { background: var(--surface-2); }
+.am-open:focus-visible { outline: 2px dashed var(--lp-ink); outline-offset: 3px; }
+.am-head { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.55rem; align-items: baseline; }
+.am-rank { grid-row: span 2; font-size: 0.85rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.am-name { font-size: 1.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-total .am-name, .am-total .am-owner { grid-column: 1 / -1; }
+.am-owner { font-size: 0.8rem; color: var(--text-muted); display: flex; align-items: center; gap: 0.4rem; }
+.am-yours { padding: 0 0.4rem; border-radius: 4px; background: var(--primary); color: #fff; font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase; }
+.mp-tiles.am-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.am-tiles dd { font-size: 1rem; }
+.am-sub { display: block; font-size: 0.72rem; color: var(--text-muted); }

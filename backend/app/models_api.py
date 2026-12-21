@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from . import pregame
-from .auth import User, current_user
+from .auth import User, current_user, optional_user
 from .engine import common, preview as pv, pricing
 from .engine.backfill import backfill
 from .engine.create import clean_settings, create
@@ -133,6 +133,34 @@ def my_models(user: User = Depends(current_user)):
     return {"models": out, "limit": limit, "can_create": limit is None or len(out) < limit}
 
 
+@router.get("/models/all")
+def all_models(user: User | None = Depends(optional_user)):
+    """Every active model's season record for the public model cards: name, owner, base, risk and
+    bet types, plus stats. No sliders, coefficients or picks (those stay owner-only). `all` = the
+    same stats over every model's picks together. Best units first."""
+    conn = common.master(readonly=True)
+    try:
+        ms = conn.execute("""SELECT m.*, u.username FROM models m JOIN users u ON u.id = m.user_id
+                             WHERE m.status = 'active'""").fetchall()
+        picks = defaultdict(list)
+        for r in conn.execute("""SELECT p.* FROM model_picks p JOIN models m ON m.id = p.model_id
+                                 WHERE m.status = 'active'"""):
+            picks[r["model_id"]].append(r)
+    finally:
+        conn.close()
+    out = []
+    for m in ms:
+        s = json.loads(m["settings"])
+        out.append({"id": m["id"], "name": m["name"], "owner": m["username"],
+                    "mine": user is not None and m["user_id"] == user.id,
+                    "base": m["base"], "base_label": common.BASES[m["base"]]["label"],
+                    "risk": s["risk"], "risk_label": common.RISK[s["risk"]]["label"], "bet_types": s["bet_types"],
+                    "created_at": m["created_at"], "stats": _stats(picks[m["id"]])})
+    out.sort(key=lambda x: (-x["stats"]["units"], x["name"]))
+    every = [r for rows in picks.values() for r in rows]
+    return {"models": out, "all": _stats(every), "picks_from": common.BACKFILL_START}
+
+
 @router.get("/models/{model_id}")
 def model_detail(model_id: int, user: User = Depends(current_user)):
     conn = common.master(readonly=True)
@@ -234,9 +262,10 @@ def delete_model(model_id: int, user: User = Depends(current_user)):
 # ------------------------------------------------------------------------------ community picks
 @router.get("/community-picks/{date}")
 def community_picks(date: str):
-    """Every model's picks for a day, grouped by game + bet + side, best community EV first. A
-    community pick = positive EV at the average chance of all models that priced the game (models
-    that passed count too), however many models actually took it. No model names."""
+    """Community picks for a day, best community EV first: sides any model picked, grouped by game +
+    bet + side, kept when the EV at the average chance of all models that priced the game (models
+    that passed count too) is above COMMUNITY_MIN_EV, however many models actually took it.
+    `n_considered` = sides picked by at least one model before that filter. No model names."""
     day = _day(date)
     conn = common.master(readonly=True)
     try:
@@ -254,9 +283,6 @@ def community_picks(date: str):
     groups = defaultdict(list)
     for r in rows:
         groups[(r["game_id"], r["bet_type"], r["side"])].append(r)
-    by_market = Counter()
-    for (gid, bt, _), g in groups.items():
-        by_market[(gid, bt)] += len(g)
     picks = []
     for (gid, bt, side), g in groups.items():
         line = Counter(r["line"] for r in g).most_common(1)[0][0]
@@ -266,22 +292,16 @@ def community_picks(date: str):
         # that passed included), and the EV of that chance at the line's price
         ev_ps = evals.get((gid, bt))
         if ev_ps:
-            first = statistics.mean(ev_ps)
-            p = first if side in ("home", "over") else 1 - first
+            p_first = statistics.mean(ev_ps)
+            p = p_first if side in ("home", "over") else 1 - p_first
         else:   # picks made before model_evals existed: the backing models only
             p = statistics.mean(r["model_prob"] for r in g)
         dec = pricing.decimal(price)
         cons_ev = p * (dec - 1) - (1 - p)
-        cats = defaultdict(lambda: {"pts": 0.0, "n": 0})
-        ranks = {}
-        for r in g:
-            for e in json.loads(r["explain"] or "[]"):
-                cats[e["cat"]]["pts"] += e["pts"]
-                cats[e["cat"]]["n"] += 1
-                cats[e["cat"]]["label"] = e["label"]
-                if "home_rank" in e:
-                    ranks[e["cat"]] = (e["home_rank"], e["away_rank"], e.get("stat"))
-        top = sorted(cats.items(), key=lambda kv: -kv[1]["pts"])[:3]
+        # how far the models' support goes: bet it ⊆ see +EV (at this price) ⊆ lean this way (> 50%)
+        side_ps = [q if side in ("home", "over") else 1 - q for q in (ev_ps or [])]
+        n_ev = max(len(g), sum(q * dec - 1 > 0 for q in side_ps))
+        n_lean = max(n_ev, sum(q > 0.5 for q in side_ps))
         clv = [r["clv_pts"] for r in g if r["clv_pts"] is not None]
         first_r = g[0]
         picks.append({
@@ -291,21 +311,15 @@ def community_picks(date: str):
             "commence_time": first_r["commence_time"],
             "home_score": first_r["home_score"], "away_score": first_r["away_score"],
             "result": next((r["result"] for r in g if r["result"]), None),   # win | loss | push | void
-            "n_models": len(g), "opposed": by_market[(gid, bt)] - len(g), "n_priced": len(ev_ps or g),
-            "market_prob": round(statistics.mean(r["market_prob"] for r in g), 4),
+            "n_models": len(g), "n_ev": n_ev, "n_lean": n_lean, "n_priced": len(ev_ps or g),
             "consensus_prob": round(p, 4), "consensus_ev": round(cons_ev, 4),
-            "avg_stake": round(statistics.mean(r["stake"] for r in g), 2),
-            "avg_edge": round(statistics.mean(r["edge"] for r in g), 2),
             "clv_pts": round(statistics.mean(clv), 2) if clv else None,
-            "close_line": next((r["close_line"] for r in g if r["close_line"] is not None), None),
-            "categories": [{"cat": c, "label": v["label"], "avg_pts": round(v["pts"] / len(g), 2), "n": v["n"],
-                            **({"home_rank": ranks[c][0], "away_rank": ranks[c][1], "stat": ranks[c][2]} if c in ranks else {})}
-                           for c, v in top],
-            "spread_of_models": sorted([{"prob": round(r["model_prob"], 4), "ev": round(r["ev"], 4), "stake": r["stake"]}
-                                        for r in g], key=lambda x: -x["ev"]),
             "community_pick": cons_ev > COMMUNITY_MIN_EV,
         })
+    considered = len(picks)
+    picks = [p for p in picks if p["community_pick"]]   # only community picks are shown
     picks.sort(key=lambda x: -x["consensus_ev"])
     return {"date": day, "n_models": n_ran, "n_active": n_active, "min_ev": COMMUNITY_MIN_EV, "picks": picks,
+            "n_considered": considered,
             "first_date": first, "last_date": last, "prev_date": prev_day, "next_date": next_day,
             "today": pregame.today_central()}
