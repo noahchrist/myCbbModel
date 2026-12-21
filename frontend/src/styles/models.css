@@ -218,9 +218,53 @@
   .mp-settings li { grid-template-columns: 8rem minmax(0, 1fr) 1.5rem; }
 }
 
+/* ---------------------------------------------------------------- community sections */
+
+.cp-section-h {
+  margin: 0.4rem 4px 0.7rem; font-size: 0.95rem; font-weight: normal; letter-spacing: 0.08em; text-transform: uppercase;
+  display: flex; align-items: center; gap: 0.75rem;
+}
+.cp-section-h::after { content: ''; flex: 1; height: 1.5px; background: var(--mp-line); }
+.sp-list + .cp-section-h, .cp-empty + .cp-section-h, .lp-empty + .cp-section-h { margin-top: 2rem; }
+
+/* ---------------------------------------------------------------- lifter (a model's character, Lifter.tsx) */
+
+.lf { display: block; image-rendering: pixelated; }
+.lf g { animation: 1.48s linear var(--lf-delay, 0ms) infinite both; }
+.lf-f0 { animation-name: lf-f0 !important; }
+.lf-f1 { animation-name: lf-f1 !important; }
+.lf-f2 { animation-name: lf-f2 !important; }
+/* the gif's frame times: 400 / 180 / 900 ms of a 1480 ms loop */
+@keyframes lf-f0 { 0%, 27.02% { opacity: 1; } 27.03%, 100% { opacity: 0; } }
+@keyframes lf-f1 { 0%, 27.02% { opacity: 0; } 27.03%, 39.18% { opacity: 1; } 39.19%, 100% { opacity: 0; } }
+@keyframes lf-f2 { 0%, 39.18% { opacity: 0; } 39.19%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .lf g { animation: none !important; }
+  .lf-f1, .lf-f2 { opacity: 0; }
+}
+.am-card, .am-open, .mp-card-btn { position: relative; }
+.am-lifter { position: absolute; top: 0.65rem; right: 0.75rem; }
+.am-head, .mp-card-head { padding-right: 46px; }
+
+/* A model's card in its own colours (--mc-1 hair, --mc-2 weights, --mc-3 belt, --mc-a accent, set inline by colorVars):
+   a border, a faint two-colour wash, a tinted shadow and name. Green / red numbers keep their meaning. */
+.mp-scope .mc-themed {
+  --mc-ink: color-mix(in srgb, var(--mc-a) 55%, var(--dark));
+  border: 2px solid color-mix(in srgb, var(--mc-a) 80%, #fff);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--mc-1) 13%, transparent), color-mix(in srgb, var(--mc-2) 13%, transparent) 70%, color-mix(in srgb, var(--mc-3) 9%, transparent)),
+    var(--surface);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--mc-a) 22%, transparent);
+}
+.mp-scope .mc-themed:hover { box-shadow: 0 10px 22px color-mix(in srgb, var(--mc-a) 32%, transparent); }
+.mc-themed .am-name, .mc-themed .mp-card-name, .mc-themed .am-rank { color: var(--mc-ink); }
+.mc-themed .mp-tiles > div { background: color-mix(in srgb, #fff 62%, transparent); }
+.mc-themed .mp-badge { background: color-mix(in srgb, var(--mc-a) 14%, #fff); color: var(--mc-ink); }
+.mp-arch { font-size: 0.78rem; letter-spacing: 0.04em; }
+.mc-themed.am-mine { outline: none; }
+
 /* ---------------------------------------------------------------- all models (public model cards) */
 
-.mp-actions { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: auto; }
 .am-note { margin: 0 4px 0.75rem; font-size: 0.85rem; }
 .am-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.9rem; }
 .am-card {
@@ -245,3 +289,4 @@
 .mp-tiles.am-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
 .am-tiles dd { font-size: 1rem; }
 .am-sub { display: block; font-size: 0.72rem; color: var(--text-muted); }
+.mc-themed .am-open:hover { background: color-mix(in srgb, #fff 40%, transparent); }

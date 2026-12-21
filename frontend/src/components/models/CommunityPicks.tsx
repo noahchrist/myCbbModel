@@ -46,10 +46,11 @@ const PickRow = ({ p, open, onToggle }: { p: CommunityPick; open: boolean; onTog
 
 /**
  * Community Picks: one day's community picks (sides with +EV at the all-model average chance), best first.
- * No model names (picks are private to their owners). `actions` sits at the right of the toolbar.
+ * No model names (picks are private to their owners). `actions` sits at the right of the toolbar;
+ * `children` (the Community Models section) follows the picks.
  */
-const CommunityPicks = ({ day, today, onDay, actions }: {
-  day: string; today: string; onDay: (d: string) => void; actions?: React.ReactNode;
+const CommunityPicks = ({ day, today, onDay, actions, children }: {
+  day: string; today: string; onDay: (d: string) => void; actions?: React.ReactNode; children?: React.ReactNode;
 }) => {
   const [data, setData] = useState<CommunityDay | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +94,7 @@ const CommunityPicks = ({ day, today, onDay, actions }: {
         {actions}
       </div>
 
+      <h3 className="cp-section-h">Community Picks</h3>
       {error && <p className="lp-empty">Couldn't load picks ({error}).</p>}
       {!error && !data && <p className="lp-empty">Loading picks…</p>}
       {data && data.picks.length === 0 && (
@@ -114,6 +116,7 @@ const CommunityPicks = ({ day, today, onDay, actions }: {
           ))}
         </ul>
       )}
+      {children}
     </div>
   );
 };

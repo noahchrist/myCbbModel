@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getJSON, sendJSON } from '../../lib/api';
 import { formatDayShort } from '../../lib/time';
 import HelpTip from '../games/HelpTip';
-import type { BaseKey, BetTypes, Meta, ModelSummary, Preview, RiskKey, Settings } from '../../lib/models';
+import type { BaseKey, Meta, ModelSummary, Preview, RiskKey, Settings } from '../../lib/models';
 import { pct, pts, record, signedPct, tone, units } from '../../lib/models';
 
 const SLIDER_HELP: Record<string, string> = {
@@ -138,14 +138,7 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
         </section>
 
         <section className="mp-step">
-          <h4 className="mp-h">Bets</h4>
-          <div className="sp-seg mp-seg" role="group" aria-label="Bet types">
-            {(['both', 'spreads', 'totals'] as BetTypes[]).map(b => (
-              <button key={b} className={settings.bet_types === b ? 'on' : ''} aria-pressed={settings.bet_types === b}
-                onClick={() => set({ bet_types: b })}>{b === 'both' ? 'Spreads + totals' : b === 'spreads' ? 'Spreads' : 'Totals'}</button>
-            ))}
-          </div>
-          {settings.bet_types !== 'spreads' && <p className="mp-dim mp-note">So far the models show no edge on totals, so totals picks are rare.</p>}
+          <h4 className="mp-h">Betting style</h4>
           <div className="mp-choices">
             {meta.risk.map(r => (
               <button key={r.key} className={`mp-choice ${settings.risk === r.key ? 'on' : ''}`} aria-pressed={settings.risk === r.key}

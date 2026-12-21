@@ -39,8 +39,7 @@ const ModelDetail = ({ id, onDeleted }: { id: number; onDeleted: () => void }) =
       <header className="mp-detail-head">
         <h3 className="mp-detail-name">{m.name}</h3>
         <span className="mp-badges">
-          <span className="mp-badge">{m.base_label}</span><span className="mp-badge">{m.risk_label}</span>
-          <span className="mp-badge">{m.settings.bet_types === 'both' ? 'Spreads + totals' : m.settings.bet_types === 'spreads' ? 'Spreads' : 'Totals'}</span>
+          <span className="mp-badge mp-arch">{m.archetype}</span><span className="mp-badge">{m.base_label}</span><span className="mp-badge">{m.risk_label}</span>
         </span>
       </header>
       <StatTiles s={m.stats} />

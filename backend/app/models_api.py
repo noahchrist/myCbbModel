@@ -4,6 +4,7 @@ preview; Community Picks.
 Who is calling comes only from auth's current_user / optional_user. A model's settings and
 picks are visible to its owner only; Community Picks shows aggregates without model names.
 """
+import hashlib
 import json
 import re
 import statistics
@@ -75,10 +76,59 @@ def _pick_out(r):
     }
 
 
+# Lifter palette: shades of blue, orange, yellow and grey / white / black (the site's colours).
+# Which part may wear which: hair not black / white (the eyes and face would vanish into it),
+# plates not white (invisible on a light card), belt not dark (it sits between shirt and pants).
+PALETTE = [  # (hex, family, hair, plates, belt)
+    ("#123f6b", "blue", 1, 1, 1), ("#2f6fb0", "blue", 1, 1, 1), ("#4f8fd6", "blue", 1, 1, 1),
+    ("#68ace8", "blue", 1, 1, 1), ("#9ccbf2", "blue", 1, 1, 1),
+    ("#a8501f", "orange", 1, 1, 1), ("#d9691f", "orange", 1, 1, 1), ("#ef8a3c", "orange", 1, 1, 1),
+    ("#e8a468", "orange", 1, 1, 1),
+    ("#b8901c", "yellow", 1, 1, 1), ("#e0b12e", "yellow", 1, 1, 1), ("#f2cd5c", "yellow", 1, 1, 1),
+    ("#f6df96", "yellow", 1, 1, 1),
+    ("#1c1c1c", "grey", 0, 1, 0), ("#4d4d4d", "grey", 0, 1, 0), ("#8c8c8c", "grey", 1, 1, 1),
+    ("#bdbdbd", "grey", 1, 1, 1), ("#fafafa", "grey", 0, 0, 1),
+]
+
+PALE = {"#9ccbf2", "#f6df96"}
+
+
+def _luma(hexcolor):
+    r, g, b = (int(hexcolor[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def lifter_colors(settings, seed):
+    """A model's lifter colours (hair, weights, belt) + `accent` (its card's border / name colour),
+    fixed by its settings + seed, like last season's slider colours. A hash, so the colours don't
+    reveal the (owner-only) sliders. Three different palette colours from at least two families;
+    the accent is the darkest non-grey, non-pale one (a pale border / name would wash out)."""
+    key = json.dumps({"s": settings.get("sliders"), "t": settings.get("trust"), "r": settings.get("risk"),
+                      "seed": seed}, sort_keys=True)
+    h = hashlib.sha256(key.encode()).digest()
+    for attempt in range(0, len(h) - 3, 3):
+        picks = []
+        for part, byte in zip((2, 3, 4), h[attempt:attempt + 3]):
+            ok = [p for p in PALETTE if p[part]]
+            picks.append(ok[byte % len(ok)])
+        fams = {p[1] for p in picks}
+        strong = [p[0] for p in picks if p[1] != "grey" and p[0] not in PALE]
+        if len({p[0] for p in picks}) == 3 and len(fams) >= 2 and strong:
+            break
+    hair, weights, belt = (p[0] for p in picks)
+    accent = min(strong, key=_luma)
+    return {"hair": hair, "weights": weights, "belt": belt, "accent": accent}
+
+
+def _labels(base, risk):
+    return {"base_label": common.BASES[base]["label"], "risk_label": common.RISK[risk]["label"],
+            "archetype": common.ARCHETYPES[(base, risk)]}
+
+
 def _model_out(m, rows):
     s = json.loads(m["settings"])
-    return {"id": m["id"], "name": m["name"], "base": m["base"], "base_label": common.BASES[m["base"]]["label"],
-            "created_at": m["created_at"], "settings": s, "risk_label": common.RISK[s["risk"]]["label"],
+    return {"colors": lifter_colors(s, m["seed"]), "id": m["id"], "name": m["name"], "base": m["base"], **_labels(m["base"], s["risk"]),
+            "created_at": m["created_at"], "settings": s,
             "stats": _stats(rows)}
 
 
@@ -151,10 +201,10 @@ def all_models(user: User | None = Depends(optional_user)):
     out = []
     for m in ms:
         s = json.loads(m["settings"])
-        out.append({"id": m["id"], "name": m["name"], "owner": m["username"],
+        out.append({"id": m["id"], "name": m["name"], "owner": m["username"], "colors": lifter_colors(s, m["seed"]),
                     "mine": user is not None and m["user_id"] == user.id,
-                    "base": m["base"], "base_label": common.BASES[m["base"]]["label"],
-                    "risk": s["risk"], "risk_label": common.RISK[s["risk"]]["label"], "bet_types": s["bet_types"],
+                    "base": m["base"], **_labels(m["base"], s["risk"]),
+                    "risk": s["risk"],
                     "created_at": m["created_at"], "stats": _stats(picks[m["id"]])})
     out.sort(key=lambda x: (-x["stats"]["units"], x["name"]))
     every = [r for rows in picks.values() for r in rows]

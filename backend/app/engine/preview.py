@@ -62,30 +62,29 @@ def preview(conn, base, settings):
     total = d["total"] + (sl.get("pace", 5) - 5) / 5 * d["coefs"]["total"]["reach"]["pace"] * d["tempo"]
 
     frames = []
-    bt = settings["bet_types"]
-    if bt in ("both", "spreads"):
-        line = cur.line_spread.values
-        e_home = margin + line
-        ph, evh, dech, _ = _side(e_home, k["spread"], k["spread_cap"], trust, cur.spread_price_home.values, cur.spread_price_away.values)
-        pa, eva, deca, _ = _side(-e_home, k["spread"], k["spread_cap"], trust, cur.spread_price_away.values, cur.spread_price_home.values)
-        home = evh >= eva
-        res = cur.pt_diff.values + line                    # + = home covered
-        close = cur.close_spread.values
-        frames.append(pd.DataFrame({
-            "date": cur.date.values, "kind": "spread", "ev": np.where(home, evh, eva), "dec": np.where(home, dech, deca),
-            "x": np.where(home, res, -res),
-            "clv": np.where(home, line - close, close - line)}))   # home -5 -> close -7 = +2
-    if bt in ("both", "totals"):
-        line = cur.line_total.values
-        e_over = total - line
-        po, evo, deco, _ = _side(e_over, k["total"], k["total_cap"], trust, cur.over_price.values, cur.under_price.values)
-        pu, evu, decu, _ = _side(-e_over, k["total"], k["total_cap"], trust, cur.under_price.values, cur.over_price.values)
-        over = evo >= evu
-        res = cur.pt_total.values - line
-        close = cur.close_total.values
-        frames.append(pd.DataFrame({
-            "date": cur.date.values, "kind": "total", "ev": np.where(over, evo, evu), "dec": np.where(over, deco, decu),
-            "x": np.where(over, res, -res), "clv": np.where(over, close - line, line - close)}))
+    # spreads
+    line = cur.line_spread.values
+    e_home = margin + line
+    ph, evh, dech, _ = _side(e_home, k["spread"], k["spread_cap"], trust, cur.spread_price_home.values, cur.spread_price_away.values)
+    pa, eva, deca, _ = _side(-e_home, k["spread"], k["spread_cap"], trust, cur.spread_price_away.values, cur.spread_price_home.values)
+    home = evh >= eva
+    res = cur.pt_diff.values + line                    # + = home covered
+    close = cur.close_spread.values
+    frames.append(pd.DataFrame({
+        "date": cur.date.values, "kind": "spread", "ev": np.where(home, evh, eva), "dec": np.where(home, dech, deca),
+        "x": np.where(home, res, -res),
+        "clv": np.where(home, line - close, close - line)}))   # home -5 -> close -7 = +2
+    # totals
+    line = cur.line_total.values
+    e_over = total - line
+    po, evo, deco, _ = _side(e_over, k["total"], k["total_cap"], trust, cur.over_price.values, cur.under_price.values)
+    pu, evu, decu, _ = _side(-e_over, k["total"], k["total_cap"], trust, cur.under_price.values, cur.over_price.values)
+    over = evo >= evu
+    res = cur.pt_total.values - line
+    close = cur.close_total.values
+    frames.append(pd.DataFrame({
+        "date": cur.date.values, "kind": "total", "ev": np.where(over, evo, evu), "dec": np.where(over, deco, decu),
+        "x": np.where(over, res, -res), "clv": np.where(over, close - line, line - close)}))
     risk = RISK[settings["risk"]]
     c = pd.concat(frames, ignore_index=True)
     c = c[(c.ev > 0) & (c.ev >= risk["min_ev"])]

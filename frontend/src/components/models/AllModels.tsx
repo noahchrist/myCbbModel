@@ -3,8 +3,7 @@ import { getJSON } from '../../lib/api';
 import { formatDayShort } from '../../lib/time';
 import type { AllModels as AllModelsData, Stats } from '../../lib/models';
 import { pct, pts, tone, units } from '../../lib/models';
-
-const BET_TYPES: Record<string, string> = { both: 'Spreads + totals', spreads: 'Spreads', totals: 'Totals' };
+import Lifter, { colorVars } from './Lifter';
 
 const winPct = (s: Stats) => (s.wins + s.losses ? s.wins / (s.wins + s.losses) : null);
 
@@ -54,21 +53,20 @@ const AllModels = ({ onOpen }: { onOpen: (id: number) => void }) => {
         {data.models.map((m, i) => {
           const body = (
             <>
+              <Lifter colors={m.colors} offset={m.id * 337} className="am-lifter" />
               <div className="am-head">
                 <span className="am-rank">{i + 1}</span>
                 <span className="am-name">{m.name}</span>
                 <span className="am-owner">{m.owner}{m.mine && <span className="am-yours">yours</span>}</span>
               </div>
               <span className="mp-badges">
-                <span className="mp-badge">{m.base_label}</span>
-                <span className="mp-badge">{m.risk_label}</span>
-                <span className="mp-badge">{BET_TYPES[m.bet_types]}</span>
+                <span className="mp-badge mp-arch" title={`${m.base_label} · ${m.risk_label}`}>{m.archetype}</span>
               </span>
               <CardStats s={m.stats} />
             </>
           );
           return (
-            <li key={m.id} className={`am-card ${m.mine ? 'am-mine' : ''}`}>
+            <li key={m.id} className={`am-card mc-themed ${m.mine ? 'am-mine' : ''}`} style={colorVars(m.colors)}>
               {m.mine ? <button className="am-open" onClick={() => onOpen(m.id)}>{body}</button> : body}
             </li>
           );

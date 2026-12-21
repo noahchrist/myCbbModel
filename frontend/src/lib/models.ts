@@ -2,12 +2,10 @@
 
 export type BaseKey = 'modern' | 'hybrid' | 'oldschool';
 export type RiskKey = 'reserved' | 'moderate' | 'aggressive';
-export type BetTypes = 'both' | 'spreads' | 'totals';
 
 export interface Settings {
   sliders: Record<string, number>;
   trust: number;
-  bet_types: BetTypes;
   risk: RiskKey;
 }
 
@@ -77,14 +75,19 @@ export interface Pick {
   source: 'live' | 'backfill';
 }
 
+/** A model's lifter colours (hair, weights, belt), from its settings + seed. */
+export interface LifterColors { hair: string; weights: string; belt: string; accent: string }
+
 export interface ModelSummary {
   id: number;
+  colors: LifterColors;
   name: string;
   base: BaseKey;
   base_label: string;
   created_at: string;
   settings: Settings;
   risk_label: string;
+  archetype: string;
   stats: Stats;
 }
 
@@ -190,6 +193,7 @@ export const tone = (n: number | null | undefined) => (n === null || n === undef
 
 export interface PublicModel {
   id: number;
+  colors: LifterColors;
   name: string;
   owner: string;
   mine: boolean;
@@ -197,7 +201,7 @@ export interface PublicModel {
   base_label: string;
   risk: RiskKey;
   risk_label: string;
-  bet_types: BetTypes;
+  archetype: string;
   created_at: string;
   stats: Stats;
 }

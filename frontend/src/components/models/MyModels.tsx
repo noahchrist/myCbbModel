@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getJSON } from '../../lib/api';
 import type { MyModels as MyModelsData, ModelSummary } from '../../lib/models';
 import { pct, pts, record, tone, units } from '../../lib/models';
+import Lifter, { colorVars } from './Lifter';
 
 export const StatTiles = ({ s }: { s: ModelSummary['stats'] }) => (
   <dl className="mp-tiles">
@@ -40,10 +41,11 @@ const MyModels = ({ onOpen, onBuild }: { onOpen: (id: number) => void; onBuild: 
       <ul className="mp-cards">
         {data.models.map(m => (
           <li key={m.id}>
-            <button className="mp-card-btn" onClick={() => onOpen(m.id)}>
+            <button className="mp-card-btn mc-themed" style={colorVars(m.colors)} onClick={() => onOpen(m.id)}>
+              <Lifter colors={m.colors} offset={m.id * 337} className="am-lifter" />
               <span className="mp-card-head">
                 <span className="mp-card-name">{m.name}</span>
-                <span className="mp-badges"><span className="mp-badge">{m.base_label}</span><span className="mp-badge">{m.risk_label}</span></span>
+                <span className="mp-badges"><span className="mp-badge mp-arch" title={`${m.base_label} · ${m.risk_label}`}>{m.archetype}</span></span>
               </span>
               <StatTiles s={m.stats} />
               {m.stats.pending > 0 && <span className="mp-dim">{m.stats.pending} pick{m.stats.pending === 1 ? '' : 's'} pending</span>}

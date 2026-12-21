@@ -60,7 +60,6 @@ def random_settings(rng):
         sliders = {c: min(10, max(0, round(rng.gauss(5, 2.5)))) for c in cats}
     return {"sliders": sliders,
             "trust": rng.choice([2, 3, 4, 5, 5, 6, 7, 8]),
-            "bet_types": rng.choices(["both", "spreads", "totals"], weights=[6, 3, 1])[0],
             "risk": rng.choice(list(common.RISK))}, style
 
 
@@ -102,7 +101,7 @@ def main():
         mid = create(conn, uid, name, base, settings, is_demo=True, seed=rng.randrange(2 ** 31))
         new_ids.append(mid)
         print(f"created {mid} '{name}' for {args.user}: {base}, {settings['risk']}, trust {settings['trust']}, "
-              f"{settings['bet_types']}, sliders {style}")
+              f"sliders {style}")
     if new_ids:
         n = backfill(conn, common.collect(), load_models(conn, new_ids))
         print(f"backfilled {n} picks for {len(new_ids)} model(s)")
