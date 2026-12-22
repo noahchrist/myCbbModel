@@ -33,23 +33,23 @@ MOVEMENT_BOOKS = ["fanduel", "draftkings"]
 # direction 1 = higher is better, -1 = lower is better, 0 = neither (not shaded).
 # defRebPct is the opponents' offensive rebound % (league average ~32), so lower is better.
 KP_STATS = [
-    ("adjEM", "Adj. efficiency margin", "Efficiency", 1),
-    ("adjOffEff", "Adj. offensive efficiency", "Efficiency", 1),
-    ("adjDefEff", "Adj. defensive efficiency", "Efficiency", -1),
-    ("adjTempo", "Adj. tempo", "Efficiency", 0),
-    ("aplOff", "Off. possession length", "Efficiency", 0),
-    ("aplDef", "Def. possession length", "Efficiency", 0),
-    ("effFgPct", "Effective FG %", "Offense", 1),
-    ("trnvrPct", "Turnover %", "Offense", -1),
-    ("offRebPct", "Off. rebound %", "Offense", 1),
-    ("ftRate", "FT rate", "Offense", 1),
-    ("threesPct", "3-point %", "Offense", 1),
-    ("defEffFgPct", "Opp. effective FG %", "Defense", -1),
-    ("defRebPct", "Opp. off. rebound %", "Defense", -1),
-    ("defFtRate", "Opp. FT rate", "Defense", -1),
-    ("oppThreesPct", "Opp. 3-point %", "Defense", -1),
-    ("effHeight", "Effective height", "Intangibles", 1),  # inches vs the D1 average, frontcourt-weighted
-    ("expRtg", "Experience", "Intangibles", 1),           # minutes-weighted years of D1 experience
+    ("adjEM", "ovr. efficiency", "General", 1),
+    ("adjOffEff", "off. efficiency", "General", 1),
+    ("adjDefEff", "def. efficiency", "General", -1),
+    ("adjTempo", "tempo", "General", 0),
+    ("aplOff", "off. poss. length", "General", 0),
+    ("aplDef", "def. poss. length", "General", 0),
+    ("effFgPct", "effective fg %", "Offense", 1),
+    ("trnvrPct", "turnover %", "Offense", -1),
+    ("offRebPct", "off. rebound %", "Offense", 1),
+    ("ftRate", "ft rate", "Offense", 1),
+    ("threesPct", "3p %", "Offense", 1),
+    ("defEffFgPct", "opp. effective fg %", "Defense", -1),
+    ("defRebPct", "opp. off. rebound %", "Defense", -1),
+    ("defFtRate", "opp. ft rate", "Defense", -1),
+    ("oppThreesPct", "opp. 3p%", "Defense", -1),
+    ("effHeight", "height", "Intangibles", 1),  # inches vs the D1 average, frontcourt-weighted
+    ("expRtg", "experience", "Intangibles", 1),           # minutes-weighted years of D1 experience
 ]
 # Rank order for unshaded stats (default: highest first). Possession length ranks shortest first, as KenPom does.
 NEUTRAL_RANK_ORDER = {"aplOff": -1, "aplDef": -1}

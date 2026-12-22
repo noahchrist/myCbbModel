@@ -388,14 +388,14 @@
 .sp-switch button {
   position: relative;
   z-index: 1;
-  min-width: 5.5rem;
-  padding: 0.35rem 1rem;
+  min-width: 4.6rem;
+  padding: 0.28rem 0.8rem;
   border: 0;
   border-radius: 999px;
   background: none;
   color: var(--lp-ink);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   cursor: pointer;
 }
 .sp-switch button:focus-visible { outline: 2px dashed var(--lp-ink); outline-offset: 2px; }
@@ -457,13 +457,17 @@
   text-align: left;
   cursor: pointer;
 }
+/* opened: the title and the chevron side by side (the chevron has its own slot, so the title never runs under
+   it); the left padding matches the chevron's slot, which keeps the title centred */
 .sp-main.sp-main-open {
-  position: relative;
-  display: block;
-  padding: 1.15rem 3.25rem 1rem; /* room for the chevron on both sides keeps the title centred */
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1.15rem 1.1rem 1rem calc(1.1rem + 14px + 0.6rem);
   color: var(--text-primary);
 }
-.sp-main-open .sp-chevron { position: absolute; top: 0; bottom: 0; right: 1.1rem; }
+.sp-main-open .sp-hero { flex: 1; min-width: 0; }
+.sp-main-open .sp-chevron { flex: none; width: 14px; }
 .sp-row.open .sp-chevron { color: var(--text-muted); }
 
 .sp-hero { display: block; min-width: 0; animation: sp-hero-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1); }
@@ -485,18 +489,39 @@
 .sp-hero-team.lost .sp-hero-name, .sp-hero-team.lost .sp-hero-score { color: var(--text-muted); font-weight: 400; }
 .sp-hero-rank { color: var(--secondary-dark); font-size: 0.7em; font-weight: 700; }
 .sp-hero-score { font-weight: 700; font-variant-numeric: tabular-nums; }
-.sp-hero-line { color: var(--primary-dark); font-size: 0.8em; font-variant-numeric: tabular-nums; }
+.sp-hero-line { color: var(--text-secondary); font-size: 0.8em; font-variant-numeric: tabular-nums; }
+.sp-hero-line.hit, .sp-hero-ou.hit { color: var(--success); } /* final: the cover / the total that hit */
+.t-short { display: none; } /* phones swap in the short total, "o151.5" */
 .sp-hero-at { color: var(--text-muted); font-size: 0.8em; }
 @keyframes sp-hero-in { from { opacity: 0; transform: translateY(6px) scale(0.97); transform-origin: left center; } }
 
-.sp-time { font-size: 0.9rem; color: rgba(9, 37, 62, 0.8); }
+/* Collapsed game: tip time in a small bubble, then both teams with their scores and, right-aligned in a column
+   of their own, the spread on one team's line and the total on the other (green once they hit). Two columns
+   of games, in tip order left to right (one on phones); an opened game spans the full width. */
+.sp-games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sp-games .sp-row.open { grid-column: 1 / -1; }
+.sp-main.sp-game:not(.sp-main-open) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "time" "teams";
+  row-gap: 0.45rem;
+  padding: 0.65rem 0.85rem 0.8rem;
+}
+.sp-time {
+  grid-area: time;
+  justify-self: start;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(9, 37, 62, 0.07);
+  font-size: 0.75rem;
+  color: rgba(9, 37, 62, 0.8);
+}
 /* Two-column grid shared by both teams: the scores line up just right of the longer name. */
 .sp-teams {
+  grid-area: teams;
   display: grid;
-  grid-template-columns: minmax(0, max-content) auto;
-  justify-content: start;
+  grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 3px 1.1rem;
+  gap: 3px 0.75rem;
   min-width: 0;
 }
 .sp-team { display: contents; }
@@ -504,6 +529,8 @@
 .sp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-at { color: rgba(9, 37, 62, 0.6); }
 .sp-score { text-align: right; font-variant-numeric: tabular-nums; color: rgba(9, 37, 62, 0.8); }
+.sp-mval { grid-column: 4; justify-self: end; white-space: nowrap; font-size: 0.88rem; font-variant-numeric: tabular-nums; color: rgba(9, 37, 62, 0.75); }
+.sp-mval.hit { color: var(--success); font-weight: 700; }
 .sp-team.won .sp-name, .sp-team.won .sp-score { font-weight: 700; color: var(--lp-ink); }
 .sp-rank {
   flex: none;
@@ -517,17 +544,6 @@
   font-weight: 700;
   text-align: center;
 }
-
-.sp-line { display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums; min-width: 0; }
-.sp-spread { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sp-total { font-size: 0.88rem; color: rgba(9, 37, 62, 0.7); }
-
-.sp-status { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; }
-.sp-label { color: rgba(9, 37, 62, 0.75); }
-.sp-label.live { color: var(--lp-ink); font-weight: 700; }
-.sp-status.final .sp-label { color: var(--lp-ink); font-weight: 700; }
-.sp-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-.sp-badge { padding: 0.05rem 0.45rem; border-radius: 4px; background: rgba(9, 37, 62, 0.084); font-size: 0.72rem; white-space: nowrap; }
 
 .sp-chevron { display: grid; place-items: center; color: rgba(9, 37, 62, 0.7); transition: transform 0.25s ease; }
 .sp-row.open .sp-chevron { transform: rotate(180deg); }
@@ -550,22 +566,17 @@
   .sp-day-title { font-size: 1rem; }
   .sp-seg { justify-content: center; }
   .sp-switch { align-self: center; }
-  .sp-head { display: none; }
-  .sp-main {
-    grid-template-columns: 4.2rem minmax(0, 1fr) auto;
-    grid-template-areas: "time teams chev" "time line chev" "time status chev";
-    row-gap: 0.4rem;
-    padding: 0.75rem 0.5rem;
-  }
-  .sp-time { grid-area: time; align-self: start; font-size: 0.85rem; }
-  .sp-teams { grid-area: teams; }
-  .sp-line { grid-area: line; flex-direction: row; gap: 0.75rem; }
-  .sp-status { grid-area: status; }
-  .sp-chevron { grid-area: chev; }
+  .sp-games { grid-template-columns: minmax(0, 1fr); }
+  .sp-main.sp-game:not(.sp-main-open) { padding: 0.6rem 0.6rem 0.75rem; }
+  .sp-mval { font-size: 0.85rem; }
+  .t-long { display: none; }
+  .t-short { display: inline; }
+  /* the opened title keeps a readable size: teams and scores only */
+  .sp-hero-time, .sp-hero-sep, .sp-hero-line, .sp-hero-ou { display: none; }
   .lp-panel.sp { padding-left: 10px; padding-right: 10px; }
-  .sp-main.sp-main-open { padding: 0.9rem 1.9rem 0.8rem; }
-  .sp-main-open .sp-chevron { right: 0.55rem; }
-  .sp-detail .gd { margin: 0 0.9rem; }
+  .sp-main.sp-main-open { gap: 0.5rem; padding: 0.9rem 0.6rem 0.8rem; }
+  .sp-hero-name { letter-spacing: 0; }
+  .sp-detail .gd { margin: 0 0.5rem; padding-left: 0; padding-right: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -655,14 +666,6 @@
   .gd { padding: 0.5rem 0.75rem 1.25rem; }
 }
 
-.gd-team-head {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.92rem;
-  margin: 0.5rem 0 0.25rem;
-}
-
 .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 
 .chart-empty {
@@ -706,10 +709,35 @@
 }
 
 .cmp-table thead th { font-size: 0.85rem; border-bottom: 2px solid var(--border); }
-.cmp-table .team-col { text-align: center; }
-.cmp-table .team-col.away { box-shadow: inset 0 -3px 0 var(--team-away); }
-.cmp-table .team-col.home { box-shadow: inset 0 -3px 0 var(--team-home); }
-.cmp-table tr.sub th { font-weight: 400; color: var(--text-muted); font-size: 0.75rem; text-align: center; }
+/* team names left / right, the Season | Last 10 switch between them */
+.cmp-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 0.5rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 3px solid var(--dark);
+}
+.cmp-name { font-weight: 700; font-size: 0.9rem; color: var(--dark); overflow-wrap: anywhere; }
+.cmp-name { text-align: center; }
+.sp-switch.sp-switch-sm { padding: 2px; border-width: 1px; }
+.sp-switch-sm button { min-width: 0; padding: 0.1rem 0.5rem; font-size: 0.66rem; line-height: 1.4; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.sp-switch-sm .sp-switch-thumb { top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); }
+.group-label { display: inline-flex; align-items: center; gap: 0.6rem; }
+.window-row td { text-align: center !important; padding-top: 0.6rem !important; }
+.mv-head { justify-content: space-between; }
+.mv-note { font-size: 0.78rem; font-weight: 400; color: var(--text-muted); }
+.gd-chart-head { display: flex; align-items: center; justify-content: center; gap: 0.45rem; font-size: 0.95rem; color: var(--dark); margin: 0.5rem 0 0.4rem; }
+
+/* desktop: comparison table left, the four team charts right, line movement full width below */
+.gd-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 2rem; align-items: start; }
+.gd-charts .gd-two { grid-template-columns: 1fr; gap: 0.25rem; }
+.gd-charts > .gd-section + .gd-section { border-top: 1px dashed var(--border); margin-top: 1.25rem; }
+.gd-main + .gd-section { border-top: 1px dashed var(--border); margin-top: 1.25rem; }
+@media (max-width: 900px) {
+  .gd-main { grid-template-columns: minmax(0, 1fr); }
+  .gd-main > .gd-charts { border-top: 1px dashed var(--border); margin-top: 1.25rem; }
+}
 
 .cmp-table .stat-name {
   font-weight: 400;
@@ -718,7 +746,6 @@
   font-size: 0.8rem;
 }
 
-.cmp-table .stat-name.left { text-align: left; }
 .cmp-table .stat-name .muted { font-size: 0.7rem; }
 
 .cmp-table td { text-align: center; white-space: nowrap; }
@@ -728,40 +755,30 @@
 .kp-rank { margin-left: 0.4rem; font-size: 0.72rem; color: var(--text-secondary); }
 
 .group-row td {
-  text-align: left !important;
-  font-size: 0.72rem;
+  text-align: center !important;
+  font-size: 0.85rem;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--text-muted);
-  padding-top: 0.7rem !important;
+  color: var(--dark);
+  padding-top: 0.9rem !important;
   border-bottom: none !important;
 }
 
 
-.chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.4rem 1rem;
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  margin: 0.25rem 0 0.25rem;
-}
 
-.cl-item { display: inline-flex; align-items: center; gap: 0.35rem; }
-.cl-mark { display: inline-block; }
-.cl-box { width: 11px; height: 11px; border-radius: 2px; }
-.cl-dot { width: 9px; height: 9px; border-radius: 50%; }
-.cl-line, .cl-dash { width: 16px; height: 0; border-top: 2px solid; }
-.cl-dash { border-top-style: dashed; }
 
-.cmp-table .stat-name .lower { color: var(--text-muted); }
 
 /* Let charts shrink inside grid/flex cells instead of widening the page. */
 .gd, .gd-section, .gd-two > div { min-width: 0; }
 
 @media (max-width: 768px) {
-  .gd-section .seg-note { flex-basis: 100%; }
+  /* phones: the comparison tables fit the screen without sideways scrolling */
+  .kp-rank { display: block; margin: 1px 0 0; } /* rank under the value */
+  .cmp-table th, .cmp-table td { padding: 0.3rem 0.2rem; }
+  .cmp-table .stat-name { font-size: 0.75rem; }
+  .cmp-name { font-size: 0.8rem; }
+  .kp-cell { width: 25%; }
 }
 
 .hero-fallback {

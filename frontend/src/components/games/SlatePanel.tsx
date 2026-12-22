@@ -12,12 +12,35 @@ export const relDay = (day: string, today: string) =>
 
 const isTop = (g: GameSummary) => g.away.ap_rank !== null || g.home.ap_rank !== null;
 
-/** "Duke -7.5" from the consensus home spread. */
-const spreadLabel = (g: GameSummary) => {
-  if (g.spread === null) return '–';
-  if (g.spread === 0) return 'PK';
-  const fav = g.spread < 0 ? g.home.name : g.away.name;
-  return `${fav} ${fmtSpread(-Math.abs(g.spread))}`;
+/** Total text: the long form, with the short one swapped in on phones (CSS). */
+const TotalText = ({ long, short }: { long: string; short: string }) =>
+  long === short ? <>{long}</> : <><span className="t-long">{long}</span><span className="t-short">{short}</span></>;
+
+/** The line and total as shown for a game. Before the result: the spread on the favourite ("-3.5") and
+    "O/U 141.5". Once final: the spread on the team that covered, with its own sign, and "Over" / "Under", both
+    flagged as hits (green). A push keeps the pre-game look. `side` is null for a pick'em / no spread. */
+const markets = (g: GameSummary) => {
+  const final = g.status === 'final' && g.result;
+  const cover = final && (g.result!.cover === 'home' || g.result!.cover === 'away') ? g.result!.cover as 'home' | 'away' : null;
+  const ou = final && (g.result!.ou === 'over' || g.result!.ou === 'under') ? g.result!.ou : null;
+  let side: 'away' | 'home' | null = null, spread = '';
+  if (g.spread !== null) {
+    if (cover) { side = cover; spread = fmtSpread(cover === 'home' ? g.spread : -g.spread); }
+    else if (g.spread === 0) spread = 'PK';
+    else { side = g.spread < 0 ? 'home' : 'away'; spread = fmtSpread(-Math.abs(g.spread)); }
+  }
+  const total = g.total === null ? '' : `${ou === 'over' ? 'Over' : ou === 'under' ? 'Under' : 'O/U'} ${fmtNum(g.total)}`;
+  // phones: "o151.5" / "u151.5" once final
+  const totalShort = g.total === null ? '' : ou ? `${ou[0]}${fmtNum(g.total)}` : total;
+  return { side, spread, spreadHit: !!cover, total, totalShort, totalHit: !!ou };
+};
+
+/** Collapsed row: "(spread)" on the line of the team it belongs to (a pick'em: top), "(total)" on the other. */
+const rowVals = (g: GameSummary) => {
+  const m = markets(g);
+  const sp = m.spread && <span className={`sp-mval ${m.spreadHit ? 'hit' : ''}`}>({m.spread})</span>;
+  const tot = m.total && <span className={`sp-mval ${m.totalHit ? 'hit' : ''}`}>(<TotalText long={m.total} short={m.totalShort} />)</span>;
+  return m.side === 'home' ? { away: tot || <span />, home: sp || <span /> } : { away: sp || <span />, home: tot || <span /> };
 };
 
 /** AP Top 25 rank, only for ranked teams. */
@@ -34,7 +57,11 @@ const FitLine = ({ max, min, children }: { max: number; min: number; children: R
     const fit = () => {
       l.style.fontSize = `${max}px`;
       const avail = b.clientWidth, need = l.offsetWidth;
-      if (need > avail && avail > 0) l.style.fontSize = `${Math.max(min, Math.floor((max * avail / need) * 10) / 10)}px`;
+      if (!(need > avail && avail > 0)) return;
+      let size = Math.max(min, Math.floor((max * avail / need) * 10) / 10);
+      l.style.fontSize = `${size}px`;
+      // text doesn't always scale exactly with font size (letter spacing, rounding): step down until it fits
+      while (l.offsetWidth > avail && size > min) { size = Math.max(min, size - 0.5); l.style.fontSize = `${size}px`; }
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -47,10 +74,12 @@ const FitLine = ({ max, min, children }: { max: number; min: number; children: R
   return <span ref={box} className="sp-fit"><span ref={line} className="sp-fit-line">{children}</span></span>;
 };
 
-/** The open game's title, one centred row: "11:00 AM · SYRACUSE @ PROVIDENCE (-2.5) · O/U 142.5", the line on the favourite. */
+/** The open game's title, one centred row: "11:00 AM · SYRACUSE @ PROVIDENCE (-2.5) · O/U 142.5", the line on the
+    favourite; once final, "... (+2.5) ... · Under 142.5" in green: the side that covered and the total that hit. */
 const HeroTitle = ({ g }: { g: GameSummary }) => {
   const final = g.status === 'final' && g.home.score !== null;
-  const favSide = g.spread === null || g.spread === 0 ? null : g.spread < 0 ? 'home' : 'away';
+  const m = markets(g);
+  const lineFor = (side: 'away' | 'home') => (m.side === side || (m.side === null && side === 'home') ? m.spread : '');
   const team = (side: 'away' | 'home') => {
     const t = g[side];
     const won = final && t.score! > g[side === 'home' ? 'away' : 'home'].score!;
@@ -59,8 +88,7 @@ const HeroTitle = ({ g }: { g: GameSummary }) => {
         {t.ap_rank !== null && <span className="sp-hero-rank">#{t.ap_rank}</span>}
         <span className="sp-hero-name">{t.name}</span>
         {final && <span className="sp-hero-score">{t.score}</span>}
-        {favSide === side && <span className="sp-hero-line">({fmtSpread(-Math.abs(g.spread!))})</span>}
-        {side === 'home' && g.spread === 0 && <span className="sp-hero-line">(PK)</span>}
+        {lineFor(side) && <span className={`sp-hero-line ${m.spreadHit ? 'hit' : ''}`}>({lineFor(side)})</span>}
       </span>
     );
   };
@@ -72,31 +100,11 @@ const HeroTitle = ({ g }: { g: GameSummary }) => {
         {team('away')}<span className="sp-hero-at">@</span>{team('home')}
         {g.total !== null && <>
           <span className="sp-hero-sep" aria-hidden>·</span>
-          <span className="sp-hero-ou">O/U {fmtNum(g.total)}</span>
+          <span className={`sp-hero-ou ${m.totalHit ? 'hit' : ''}`}><TotalText long={m.total} short={m.totalShort} /></span>
         </>}
       </FitLine>
     </span>
   );
-};
-
-const StatusCell = ({ g }: { g: GameSummary }) => {
-  if (g.status === 'final' && g.result) {
-    const coverName = g.result.cover === 'home' ? g.home.name : g.result.cover === 'away' ? g.away.name : null;
-    return (
-      <div className="sp-status final">
-        <span className="sp-label">Final</span>
-        <span className="sp-badges">
-          {g.result.cover && <span className="sp-badge">{coverName ? `${coverName} covered` : 'Push (ATS)'}</span>}
-          {g.result.ou && <span className="sp-badge">{g.result.ou === 'push' ? 'Push (total)' : g.result.ou === 'over' ? 'Over' : 'Under'}</span>}
-        </span>
-      </div>
-    );
-  }
-  if (g.status === 'live') return <div className="sp-status"><span className="sp-label live">In progress</span></div>;
-  // live scores land within ~15 min of a final, so "pending" (3–36 h after tip) is rare: a late or long game
-  if (g.status === 'pending') return <div className="sp-status"><span className="sp-label">Awaiting final</span></div>;
-  if (g.status === 'unscored') return <div className="sp-status"><span className="sp-label">No score recorded</span></div>;
-  return <div className="sp-status"><span className="sp-label">Upcoming</span></div>;
 };
 
 const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggle: () => void }) => {
@@ -104,6 +112,7 @@ const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggl
   const final = g.status === 'final';
   const awayWon = final && g.away.score! > g.home.score!;
   const homeWon = final && g.home.score! > g.away.score!;
+  const vals = rowVals(g);
 
   // Opening a row can collapse another one above it and pull this one up under the bar; a linked game
   // (?game=) starts below the fold. Either way, put the row just under the bar.
@@ -115,26 +124,23 @@ const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggl
 
   return (
     <li ref={ref} className={`sp-row ${open ? 'open' : ''}`}>
-      <button className={`sp-main ${open ? 'sp-main-open' : ''}`} onClick={onToggle} aria-expanded={open}>
+      <button className={`sp-main sp-game ${open ? 'sp-main-open' : ''}`} onClick={onToggle} aria-expanded={open}>
         {open ? <HeroTitle g={g} /> : <>
-        <span className="sp-time">{formatTime(g.commence_time)}</span>
+        <span className="sp-time" title={`Tip (${zoneLabel()})`}>{formatTime(g.commence_time)}</span>
         <span className="sp-teams">
           <span className={`sp-team ${awayWon ? 'won' : ''}`}>
             <span className="sp-who"><Rank rank={g.away.ap_rank} /><span className="sp-name">{g.away.name}</span></span>
             <span className="sp-score">{final ? g.away.score : ''}</span>
+            {vals.away}
           </span>
           <span className={`sp-team ${homeWon ? 'won' : ''}`}>
-            <span className="sp-who"><Rank rank={g.home.ap_rank} /><span className="sp-name"><span className="sp-at">@ </span>{g.home.name}</span></span>
+            <span className="sp-who"><span className="sp-at">@</span><Rank rank={g.home.ap_rank} /><span className="sp-name">{g.home.name}</span></span>
             <span className="sp-score">{final ? g.home.score : ''}</span>
+            {vals.home}
           </span>
         </span>
-        <span className="sp-line">
-          <span className="sp-spread">{spreadLabel(g)}</span>
-          <span className="sp-total">{g.total === null ? '' : `O/U ${fmtNum(g.total)}`}</span>
-        </span>
-        <StatusCell g={g} />
         </>}
-        <span className="sp-chevron" aria-hidden><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" /></svg></span>
+        {open && <span className="sp-chevron" aria-hidden><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" /></svg></span>}
       </button>
       {open && <div className="sp-detail"><GameDetail game={g} /></div>}
     </li>
@@ -224,10 +230,7 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
       )}
       {games.length > 0 && (
         <>
-          <div className="sp-head" aria-hidden>
-            <span>Tip ({zoneLabel()})</span><span>Matchup</span><span>Line</span><span>Status</span><span />
-          </div>
-          <ul className="sp-list">
+          <ul className="sp-list sp-games">
             {games.map(g => (
               <GameRow key={g.game_id} g={g} open={openId === g.game_id} onToggle={() => onToggle(g.game_id)} />
             ))}

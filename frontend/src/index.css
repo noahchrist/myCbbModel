@@ -26,8 +26,6 @@
   --warning: #B8860B;
   /* Chart series: aqua #68E8E4 (away) vs indigo (home, from #686CE8, darkened for lines on white).
      Orange and teal stay off the analysis so green / red keep meaning good / bad. */
-  --team-away: #68E8E4;
-  --team-home: #4F54D6;
   --chart-ink: #09253E;
   --chart-fill: #D3E2F0;
   --chart-grid: #E3ECF5;

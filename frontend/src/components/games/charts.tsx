@@ -1,22 +1,23 @@
 import { useState } from 'react';
 import {
-  ResponsiveContainer, ComposedChart, LineChart, Bar, Line, XAxis, YAxis, CartesianGrid,
+  ResponsiveContainer, LineChart, BarChart, Bar, Cell, Line, XAxis, YAxis, CartesianGrid,
   Tooltip, ReferenceLine,
 } from 'recharts';
 import type { LogEntry, MovementPoint } from '../../lib/api';
-import { fmtSpread, fmtSigned, ordinal } from '../../lib/api';
-import { formatMonthDay, formatDateTime, formatDayShort, TZ } from '../../lib/time';
+import { fmtSpread } from '../../lib/api';
+import Switch from './Switch';
+import { formatMonthDay, formatDateTime, TZ } from '../../lib/time';
 
 // Series colours (mirrors the CSS variables; checked with the dataviz palette validator:
 // the away/home pair passes colour-blind separation on white).
 export const C = {
-  away: '#68E8E4', // aqua; = --team-away
-  home: '#4F54D6', // indigo; = --team-home
   ink: '#09253E',
   ref: '#09253E', // the betting line (navy), drawn over the team bars / margins
   fill: '#D3E2F0',
   grid: '#E3ECF5',
   axis: '#6F8499',
+  good: '#1E7A4C', // = --success
+  bad: '#C0392B', // = --danger
 };
 
 const axisProps = {
@@ -29,164 +30,62 @@ const TipBox = ({ children }: { children: React.ReactNode }) => (
   <div className="chart-tip">{children}</div>
 );
 
-const shortName = (s: string) => (s.length > 11 ? `${s.slice(0, 10)}…` : s);
-
-/** X tick: game date (opponent is in the tooltip); the upcoming game reads "Next". */
-const GameTick = (props: any) => {
-  const { x, y, payload, data } = props;
-  const row = data[payload.index];
-  if (!row) return null;
-  return (
-    <g transform={`translate(${x},${y + 12})`}>
-      <text textAnchor="middle" fill={row.upcoming ? C.ink : C.axis} fontSize={11} fontWeight={row.upcoming ? 700 : 400}>
-        {row.dateLabel}
-      </text>
-    </g>
-  );
-};
-
-/** Plain HTML legend (fixed order, text in text colour, swatch carries identity). */
-export const ChartLegend = ({ items }: { items: { label: string; color: string; kind: 'box' | 'dot' | 'line' | 'dash' }[] }) => (
-  <div className="chart-legend">
-    {items.map(i => (
-      <span key={i.label} className="cl-item">
-        <span className={`cl-mark cl-${i.kind}`} style={i.kind === 'line' || i.kind === 'dash' ? { borderColor: i.color } : { background: i.color }} />
-        {i.label}
-      </span>
-    ))}
-  </div>
-);
-
-interface UpcomingInfo { date: string; opponent: string; home: boolean }
 
 const gameRows = (entries: LogEntry[]) =>
   entries.map(e => ({
     ...e,
     dateLabel: formatMonthDay(e.game_date),
-    oppLabel: `${e.home ? 'vs' : '@'} ${shortName(e.opponent)}`,
-    upcoming: false,
+    oppLabel: `${e.home ? 'vs' : '@'} ${e.opponent}`,
   }));
-
-const upcomingRow = (u: UpcomingInfo) => ({
-  dateLabel: 'Next',
-  oppLabel: `${u.home ? 'vs' : '@'} ${shortName(u.opponent)}`,
-  upcoming: true,
-  game_date: u.date,
-  opponent: u.opponent,
-  home: u.home,
-});
 
 const Empty = ({ text }: { text: string }) => <div className="chart-empty">{text}</div>;
 
-// ------------------------------------------------------------------ points vs the total
+// ------------------------------------------------------------------ margin vs the spread
 
-/** Columns = games. Box = total points (team's share filled in the team colour, opponent's in
- *  neutral); the dark dots, joined by a line, are the over/under. The last column is the
- *  upcoming game's total. */
-export const TotalsChart = ({ entries, color, upcoming, upcomingTotal }: {
-  entries: LogEntry[]; color: string; upcoming: UpcomingInfo; upcomingTotal: number | null;
-}) => {
+/** One bar per game against the closing line. Spread: how far the team finished from the spread
+ *  (actual margin − expected margin). Total: the game total minus the over/under. The line is the
+ *  0 axis; green = covered (covered the spread / went over), red = missed. */
+export const VsLineChart = ({ entries, market }: { entries: LogEntry[]; market: 'spread' | 'total' }) => {
   if (!entries.length) return <Empty text="No completed games yet" />;
-  const data = [
-    ...gameRows(entries).map(r => ({ ...r, teamPts: r.pts, oppPtsBar: r.opp_pts, line: r.line_total })),
-    { ...upcomingRow(upcoming), line: upcomingTotal },
-  ];
-  const max = Math.max(...data.map(d => Math.max((d as any).total ?? 0, d.line ?? 0)));
-  const top = Math.ceil((max + 5) / 40) * 40;
+  const data = gameRows(entries).map(r => ({ ...r, vs: market === 'spread' ? r.cover_margin : r.total_vs_line }));
+  // round ticks that always include 0: 5, 10 or 20 apart, at most 6 steps
+  const vals = data.map(d => d.vs ?? 0);
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const step = [5, 10, 20, 40].find(k => Math.ceil(hi / k) - Math.floor(lo / k) <= 6) ?? 40;
+  const ticks: number[] = [];
+  for (let v = Math.floor(lo / step) * step; v <= Math.ceil(hi / step) * step; v += step) ticks.push(v);
+  if (ticks.length < 2) ticks.push(ticks[0] + step);
   return (
     <>
-    <ChartLegend items={[
-      { label: 'Points scored', color, kind: 'box' },
-      { label: 'Opponent points', color: C.fill, kind: 'box' },
-      { label: 'Over/under', color: C.ref, kind: 'dot' },
-    ]} />
-    <ResponsiveContainer width="100%" height={230}>
-      <ComposedChart data={data} margin={{ top: 10, right: 8, bottom: 6, left: -8 }} barCategoryGap="22%">
+    <ResponsiveContainer width="100%" height={210}>
+      <BarChart data={data} margin={{ top: 10, right: 8, bottom: 6, left: -8 }} barCategoryGap="22%">
         <CartesianGrid vertical={false} stroke={C.grid} />
-        <XAxis dataKey="dateLabel" interval="preserveEnd" minTickGap={6} height={24} {...axisProps}
-          tick={<GameTick data={data} />} />
-        <YAxis {...axisProps} domain={[0, top]} ticks={Array.from({ length: top / 40 + 1 }, (_, i) => i * 40)} width={44} />
+        <XAxis dataKey="dateLabel" {...axisProps} tick={false} height={4} />
+        <YAxis {...axisProps} width={44} domain={[ticks[0], ticks[ticks.length - 1]]} ticks={ticks} interval={0}
+          tickFormatter={v => (v > 0 ? `+${v}` : `${v}`)} />
         <Tooltip cursor={{ fill: 'rgba(31,29,26,0.04)' }} content={({ active, payload }) => {
           if (!active || !payload?.length) return null;
           const r: any = payload[0].payload;
-          if (r.upcoming) return (
-            <TipBox><b>Next game</b> {r.oppLabel}<br />Total: {r.line ?? '–'}</TipBox>
-          );
+          const by = Math.abs(r.vs);
+          const wl = r.pts > r.opp_pts ? 'W' : r.pts < r.opp_pts ? 'L' : 'T';
           return (
             <TipBox>
-              <b>{formatDayShort(r.game_date)}</b> {r.oppLabel}<br />
-              Score {r.pts}–{r.opp_pts} · total <b>{r.total}</b><br />
-              Line {r.line_total ?? '–'}
-              {r.ou && <> · <b>{r.ou === 'O' ? 'Over' : r.ou === 'U' ? 'Under' : 'Push'}</b> ({fmtSigned(r.total_vs_line)})</>}
+              <b>{formatMonthDay(r.game_date)}</b> {r.oppLabel}<br />
+              {market === 'spread' ? <>
+                Spread {fmtSpread(r.spread)} · {wl} {r.pts}–{r.opp_pts}<br />
+                {r.ats ? <b>{r.ats === 'W' ? `Covered by ${by}` : r.ats === 'L' ? `Missed by ${by}` : 'Push'}</b> : 'No line'}
+              </> : <>
+                O/U {r.line_total ?? '–'} · {wl} {r.pts}–{r.opp_pts}<br />
+                {r.ou ? <b>{r.ou === 'O' ? `Over by ${by}` : r.ou === 'U' ? `Under by ${by}` : 'Push'}</b> : 'No line'}
+              </>}
             </TipBox>
           );
         }} />
-        <Bar dataKey="teamPts" stackId="pts" fill={color} name="Points scored" isAnimationActive={false} />
-        <Bar dataKey="oppPtsBar" stackId="pts" fill={C.fill} name="Opponent points" radius={[4, 4, 0, 0]}
-          isAnimationActive={false} />
-        <Line dataKey="line" name="Over/under" legendType="circle" stroke={C.ref} strokeWidth={2} connectNulls
-          dot={(p: any) => p.value == null ? <g key={p.key} /> : (
-            <circle key={p.key} cx={p.cx} cy={p.cy} r={p.payload.upcoming ? 5 : 4}
-              fill={p.payload.upcoming ? '#fff' : C.ref} stroke={C.ref} strokeWidth={2} />
-          )}
-          activeDot={{ r: 6, stroke: '#fff', strokeWidth: 2, fill: C.ref }} isAnimationActive={false} />
-      </ComposedChart>
-    </ResponsiveContainer>
-    </>
-  );
-};
-
-// ------------------------------------------------------------------ margin vs the spread
-
-/** Two lines per team: the margin the spread expected (12 for a 12-point favourite) and the
- *  actual margin. The upcoming game's expected margin is the last point. */
-export const AtsChart = ({ entries, color, upcoming, upcomingSpread }: {
-  entries: LogEntry[]; color: string; upcoming: UpcomingInfo; upcomingSpread: number | null;
-}) => {
-  if (!entries.length) return <Empty text="No completed games yet" />;
-  const data = [
-    ...gameRows(entries).map(r => ({ ...r, expected: r.spread === null ? null : -r.spread, actual: r.margin })),
-    { ...upcomingRow(upcoming), expected: upcomingSpread === null ? null : -upcomingSpread, actual: null },
-  ];
-  return (
-    <>
-    <ChartLegend items={[
-      { label: 'Actual margin', color, kind: 'line' },
-      { label: 'Spread (expected margin)', color: C.ref, kind: 'dash' },
-    ]} />
-    <ResponsiveContainer width="100%" height={230}>
-      <LineChart data={data} margin={{ top: 10, right: 8, bottom: 6, left: -8 }}>
-        <CartesianGrid vertical={false} stroke={C.grid} />
-        <XAxis dataKey="dateLabel" interval="preserveEnd" minTickGap={6} height={24} padding={{ left: 14, right: 14 }} {...axisProps}
-          tick={<GameTick data={data} />} />
-        <YAxis {...axisProps} width={44} allowDecimals={false}
-          domain={[(lo: number) => Math.floor(Math.min(lo, 0) / 10) * 10, (hi: number) => Math.ceil(Math.max(hi, 0) / 10) * 10]}
-          tickFormatter={v => (v > 0 ? `+${v}` : `${v}`)} />
-        <ReferenceLine y={0} stroke={C.axis} strokeDasharray="2 3" />
-        <Tooltip content={({ active, payload }) => {
-          if (!active || !payload?.length) return null;
-          const r: any = payload[0].payload;
-          if (r.upcoming) return (
-            <TipBox><b>Next game</b> {r.oppLabel}<br />Spread {fmtSpread(upcomingSpread)} (expected margin {fmtSigned(r.expected)})</TipBox>
-          );
-          return (
-            <TipBox>
-              <b>{formatDayShort(r.game_date)}</b> {r.oppLabel}<br />
-              Spread {fmtSpread(r.spread)} → expected {fmtSigned(r.expected)}<br />
-              Result {r.pts}–{r.opp_pts} ({fmtSigned(r.margin, 0)})
-              {r.ats && <> · <b>{r.ats === 'W' ? 'Covered' : r.ats === 'L' ? 'Did not cover' : 'Push'}</b> by {Math.abs(r.cover_margin)}</>}
-            </TipBox>
-          );
-        }} />
-        <Line dataKey="expected" name="Spread (expected margin)" stroke={C.ref} strokeWidth={2}
-          strokeDasharray="5 4" connectNulls isAnimationActive={false}
-          dot={(p: any) => p.value == null ? <g key={p.key} /> : (
-            <circle key={p.key} cx={p.cx} cy={p.cy} r={4} fill={p.payload.upcoming ? '#fff' : C.ref}
-              stroke={C.ref} strokeWidth={2} />
-          )} />
-        <Line dataKey="actual" name="Actual margin" stroke={color} strokeWidth={2} isAnimationActive={false}
-          dot={{ r: 4, fill: color, stroke: '#fff', strokeWidth: 1.5 }} />
-      </LineChart>
+        <ReferenceLine y={0} stroke={C.ink} strokeWidth={1.5} />
+        <Bar dataKey="vs" name="Vs line" isAnimationActive={false}>
+          {data.map((d, i) => <Cell key={i} fill={(d.vs ?? 0) >= 0 ? C.good : C.bad} />)}
+        </Bar>
+      </BarChart>
     </ResponsiveContainer>
     </>
   );
@@ -244,44 +143,36 @@ export const valueTicks = (min: number, max: number, maxSteps = 6) => {
  * for a game that has started, else now). Both axes use evenly spaced ticks: clean hour marks and round
  * spread / total values, independent of when the line moved.
  */
-export const MovementChart = ({ points, homeName, endAt }: { points: MovementPoint[]; homeName: string; endAt: number }) => {
+/** Section heading "Line movement" with the Spread | Total switch at its right. */
+export const MovementChart = ({ points, endAt, homeName }: { points: MovementPoint[]; endAt: number; homeName: string }) => {
   const [market, setMarket] = useState<'spread' | 'total'>('spread');
   const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
   const key = market === 'spread' ? 'mean_spread' : 'mean_total';
   const series = points
     .map(p => ({ ms: Date.parse(p.t), t: p.t, mean: p[key], n_books: p.n_books }))
     .filter(d => d.mean != null);
-  if (series.length < 2) return <Empty text="Not enough line history yet" />;
+  const head = (
+    <h3 className="mv-head"><span>Line movement{market === 'spread' && <span className="mv-note"> ({homeName} spread)</span>}</span>
+      <Switch small label="Market" value={market} onChange={setMarket} options={[['spread', 'Spread'], ['total', 'Total']]} />
+    </h3>
+  );
+  if (series.length < 2) return <div>{head}<Empty text="Not enough line history yet" /></div>;
   // carry the last line through to tip / now, so the line spans the whole window
   const last = series[series.length - 1];
   const data = endAt > last.ms ? [...series, { ...last, ms: endAt, t: new Date(endAt).toISOString() }] : series;
 
-  const { ticks: xTicks, step } = hourTicks(data[0].ms, data[data.length - 1].ms, narrow ? 4 : 8);
+  const { ticks: xTicks } = hourTicks(data[0].ms, data[data.length - 1].ms, narrow ? 4 : 8);
   const vals = data.map(d => d.mean as number);
   const yTicks = valueTicks(Math.min(...vals), Math.max(...vals), narrow ? 5 : 6);
-  // Hour marks read "4 PM"; the date appears on the first mark and at each midnight ("12/17").
-  const xLabel = (ms: number) => {
-    const d = new Date(ms);
-    const date = d.toLocaleDateString('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric' });
-    if (step >= 24 || centralHour(ms) === 0) return date;
-    const hour = d.toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric' });
-    return ms === xTicks[0] ? `${date} ${hour}` : hour;
-  };
   const f = market === 'spread' ? fmtSpread : (v: number | null) => (v == null ? '–' : `${v}`);
   return (
     <div>
-      <div className="seg" role="group" aria-label="Market">
-        <button className={market === 'spread' ? 'on' : ''} onClick={() => setMarket('spread')}>Spread</button>
-        <button className={market === 'total' ? 'on' : ''} onClick={() => setMarket('total')}>Total</button>
-        <span className="seg-note">
-          {market === 'spread' ? `${homeName} spread (negative = ${homeName} favored)` : 'Game total'}
-        </span>
-      </div>
+      {head}
       <ResponsiveContainer width="100%" height={250}>
         <LineChart data={data} margin={{ top: 14, right: 22, bottom: 4, left: -8 }}>
           <CartesianGrid stroke={C.grid} />
           <XAxis dataKey="ms" type="number" scale="time" domain={[xTicks[0], xTicks[xTicks.length - 1]]}
-            ticks={xTicks} interval={0} tickFormatter={xLabel} {...axisProps} />
+            ticks={xTicks} interval={0} {...axisProps} tick={false} height={4} />
           <YAxis {...axisProps} domain={[yTicks[0], yTicks[yTicks.length - 1]]} ticks={yTicks} interval={0}
             allowDecimals width={44} tickFormatter={v => (market === 'spread' && v > 0 ? `+${v}` : `${v}`)} />
           <Tooltip content={({ active, payload }) => {
@@ -299,56 +190,5 @@ export const MovementChart = ({ points, homeName, endAt }: { points: MovementPoi
         </LineChart>
       </ResponsiveContainer>
     </div>
-  );
-};
-
-// ------------------------------------------------------------------ KenPom percentile trend
-
-/** One stat, both teams: league percentile after each of the last (up to) 10 games.
- *  x = game number counting back from the most recent (each team's own games). */
-export const KenpomTrendChart = ({ stat, away, home, awayName, homeName }: {
-  stat: 'adjO' | 'adjD'; away: LogEntry[]; home: LogEntry[]; awayName: string; homeName: string;
-}) => {
-  const n = Math.max(away.length, home.length);
-  if (!n) return <Empty text="No completed games yet" />;
-  const at = (list: LogEntry[], i: number) => list[list.length - n + i];
-  const data = Array.from({ length: n }, (_, i) => {
-    const a = at(away, i), h = at(home, i);
-    return {
-      x: i - n + 1 === 0 ? 'Last' : `${i - n + 1}`,
-      away: a?.[`${stat}_pct`] ?? null,
-      home: h?.[`${stat}_pct`] ?? null,
-      a, h,
-    };
-  });
-  const label = stat === 'adjO' ? 'Adj. offense' : 'Adj. defense';
-  const line = (e: LogEntry | undefined, name: string) => e && e[`${stat}_pct`] != null ? (
-    <div>{name}: <b>{ordinal(Math.round(e[`${stat}_pct`]!))} pct</b> (#{e[`${stat}_rank`]}, {e[stat]})
-      <span className="muted"> after {formatMonthDay(e.game_date)} {e.home ? 'vs' : '@'} {e.opponent}</span></div>
-  ) : null;
-  return (
-    <>
-    <ChartLegend items={[
-      { label: awayName, color: C.away, kind: 'line' },
-      { label: homeName, color: C.home, kind: 'line' },
-    ]} />
-    <ResponsiveContainer width="100%" height={220}>
-      <LineChart data={data} margin={{ top: 10, right: 12, bottom: 4, left: -8 }}>
-        <CartesianGrid vertical={false} stroke={C.grid} />
-        <XAxis dataKey="x" {...axisProps} padding={{ left: 10, right: 10 }} />
-        <YAxis {...axisProps} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} width={44} />
-        <ReferenceLine y={50} stroke={C.axis} strokeDasharray="2 3" />
-        <Tooltip content={({ active, payload }) => {
-          if (!active || !payload?.length) return null;
-          const r: any = payload[0].payload;
-          return <TipBox><b>{label} percentile</b>{line(r.a, awayName)}{line(r.h, homeName)}</TipBox>;
-        }} />
-        <Line dataKey="away" name={awayName} stroke={C.away} strokeWidth={2} connectNulls isAnimationActive={false}
-          dot={{ r: 4, fill: C.away, stroke: '#fff', strokeWidth: 1.5 }} />
-        <Line dataKey="home" name={homeName} stroke={C.home} strokeWidth={2} connectNulls isAnimationActive={false}
-          dot={{ r: 4, fill: C.home, stroke: '#fff', strokeWidth: 1.5 }} />
-      </LineChart>
-    </ResponsiveContainer>
-    </>
   );
 };
