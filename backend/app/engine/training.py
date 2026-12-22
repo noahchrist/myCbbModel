@@ -9,6 +9,11 @@ Lines are from the home team's side (line_spread -5 = home favoured by 5).
 Sources:
   hist    master.db setAlpha, 2011-18. End-of-season KenPom (leaks the future: a minority share
           only). Location from the source; road-team-first rows are flipped.
+  hist_pit  the same games, 2012-18, ratings only: adjOffEff / adjDefEff / adjTempo from KenPom's
+          archive the morning of the game (point-in-time), the other 20 stats set to 0 (league
+          average) so they learn nothing from history (end-of-season, they carried the leak once the
+          ratings were point-in-time); lg_total season-to-date. Raw archive files in
+          data/raw/kenpom_archive/ (pulled 2026-12-22). Used by Old School.
   kp2026  master.db setTarget2026 (KenPom snapshot the morning of each game) + games2026 scores
           and FanDuel lines (mostly loaded ~08:00 UTC = the morning line). Scores checked against
           ESPN (swapped fixed, wrong dropped). Location from collect.db kenpom_fanmatch (season
@@ -19,6 +24,7 @@ Sources:
 """
 import datetime as dt
 import difflib
+import glob
 import gzip
 import json
 import os
@@ -216,6 +222,49 @@ def build_hist(m):
     df["lg_total"] = df.groupby("season")["pt_total"].transform("mean")
     df["score_check"] = "source"
     return _finish(df, "hist")
+
+
+ARCHIVE_DIR = os.path.join(DATA_DIR, "raw", "kenpom_archive")
+PIT_RATINGS = ("adjOffEff", "adjDefEff", "adjTempo")
+
+
+def load_archive(path=ARCHIVE_DIR):
+    """KenPom archive files -> one row per (date, kpid): z-scored point-in-time ratings, z-scored
+    across every team that morning like the ETL (adjDefEff inverted so higher = better)."""
+    rows = []
+    for tf in sorted(glob.glob(os.path.join(path, "teams_*.json.gz"))):
+        season = os.path.basename(tf)[6:10]
+        with gzip.open(tf, "rt") as f:
+            ids = {t["TeamName"]: t["TeamID"] for t in json.load(f)}
+        for af in sorted(glob.glob(os.path.join(path, season, "archive_*.json.gz"))):
+            with gzip.open(af, "rt") as f:
+                for r in json.load(f):
+                    if r["TeamName"] in ids:
+                        rows.append((r["ArchiveDate"], ids[r["TeamName"]], r["AdjOE"], -r["AdjDE"], r["AdjTempo"]))
+    if not rows:
+        raise FileNotFoundError(f"no KenPom archive files in {path}")
+    a = pd.DataFrame(rows, columns=["date", "kpid", *PIT_RATINGS])
+    g = a.groupby("date")
+    for s in PIT_RATINGS:
+        a[s] = (a[s] - g[s].transform("mean")) / g[s].transform("std")
+    return a.set_index(["date", "kpid"])
+
+
+def build_hist_pit(hist, archive=None):
+    """`hist_pit` from the built `hist` rows (see the module docstring)."""
+    arc = load_archive() if archive is None else archive
+    df = hist[hist["season"] >= 2012].copy()
+    for side, team in (("h", "home_kpid"), ("a", "away_kpid")):
+        v = arc.reindex(pd.MultiIndex.from_arrays([df["date"], df[team].astype(int)]))
+        for s in STATS:
+            df[f"{side}_{s}"] = v[s].values if s in PIT_RATINGS else 0.0
+    df = df.dropna(subset=[f"{p}_{s}" for p in ("h", "a") for s in PIT_RATINGS])
+    df["lg_total"] = np.nan
+    for _, g in df.groupby("season"):
+        df.loc[g.index, "lg_total"] = expanding_league_total(g["date"].tolist(), g[["date", "pt_total"]])
+    df["src_id"] = df["src_id"].astype(str)
+    df["score_check"] = "source"
+    return _finish(df.reset_index(drop=True), "hist_pit")
 
 
 # -------------------------------------------------------------------------------------- kp2026

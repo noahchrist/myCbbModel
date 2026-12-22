@@ -5,18 +5,18 @@ import StatTiles from './StatTiles';
 import Lifter, { colorVars } from './Lifter';
 import BankrollChart from './BankrollChart';
 
-/** The signed-in user's models as cards, plus the way into the builder. */
-const MyModels = ({ onOpen, onBuild }: { onOpen: (id: number) => void; onBuild: () => void }) => {
+/** The signed-in user's models as cards. `onLoaded` reports whether they can build another (the panel's Build button). */
+const MyModels = ({ onOpen, onLoaded }: { onOpen: (id: number) => void; onLoaded: (canCreate: boolean) => void }) => {
   const [data, setData] = useState<MyModelsData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const ctl = new AbortController();
     getJSON<MyModelsData>('/models/mine', ctl.signal)
-      .then(setData)
+      .then((d) => { setData(d); onLoaded(d.can_create); })
       .catch((e) => { if (e.name !== 'AbortError') setError(String(e.message || e)); });
     return () => ctl.abort();
-  }, []);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <p className="lp-empty">Couldn't load your models ({error}).</p>;
   if (!data) return <p className="lp-empty">Loading your models…</p>;
@@ -36,11 +36,11 @@ const MyModels = ({ onOpen, onBuild }: { onOpen: (id: number) => void; onBuild: 
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(m.id); } }}>
               <div className="mm-left">
                 <div className="mm-head">
-                  <Lifter colors={m.colors} offset={m.id * 337} />
                   <span className="mp-card-head">
                     <span className="mp-card-name">{m.name}</span>
                     <span className="mp-badges"><span className="mp-badge mp-arch" title={`${m.base_label} · ${m.risk_label}`}>{m.archetype}</span></span>
                   </span>
+                  <Lifter colors={m.colors} offset={m.id * 337} />
                 </div>
                 <StatTiles s={m.stats} brief />
               </div>
@@ -49,10 +49,6 @@ const MyModels = ({ onOpen, onBuild }: { onOpen: (id: number) => void; onBuild: 
           </li>
         ))}
       </ul>
-      <div className="mp-build-row">
-        <button className="mp-switch" onClick={onBuild} disabled={!data.can_create}>Build a model</button>
-        {!data.can_create && <span className="mp-dim">You can have {data.limit} models. Delete one to build another.</span>}
-      </div>
     </div>
   );
 };

@@ -7,6 +7,7 @@ import PickCard from './PickCard';
 import StatTiles from './StatTiles';
 import Lifter, { colorVars } from './Lifter';
 import BankrollChart from './BankrollChart';
+import Popup from './Popup';
 
 /** One of the user's models, in its colours. Top to bottom: name + day picker (the panel's shared day,
  *  so it moves with the Games / Community day), that day's picks (best EV first, tap to open), season
@@ -44,8 +45,8 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
     <div className="mp-detail mc-themed" style={colorVars(m.colors)}>
       <header className="mp-detail-head">
         <div className="mp-detail-title">
-          <Lifter colors={m.colors} size={48} offset={m.id * 337} />
           <h3 className="mp-detail-name">{m.name}</h3>
+          <Lifter colors={m.colors} size={48} offset={m.id * 337} />
         </div>
         <div className="sp-daynav mp-daynav">
           <button className="sp-icon" onClick={() => onDay(addDays(day, -1))} aria-label="Previous day">
@@ -95,13 +96,18 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
           ))}
           <li><span>Market trust</span><span className="mp-slider-read"><span style={{ width: `${m.settings.trust * 10}%` }} /></span><span className="mp-dim">{m.settings.trust}</span></li>
         </ul>
-        <div className="mp-build-row">
-          {!confirm
-            ? <button className="sp-pill" onClick={() => setConfirm(true)}>Delete model</button>
-            : <><span>Delete {m.name}? Its picks stay in Community Picks history.</span>
-                <button className="sp-pill mp-danger" onClick={del}>Delete</button>
-                <button className="sp-pill" onClick={() => setConfirm(false)}>Keep</button></>}
+        <div className="mp-build-row mp-delete-row">
+          <button className="mp-btn-danger" onClick={() => setConfirm(true)}>Delete Model</button>
         </div>
+        {confirm && (
+          <Popup label={`Delete ${m.name}`} onClose={() => setConfirm(false)}>
+            <p className="mp-popup-msg">Are you sure you want to delete {m.name}? This action cannot be undone.</p>
+            <div className="mp-popup-actions">
+              <button className="mp-btn-danger solid" onClick={del}>Delete</button>
+              <button className="mp-btn-cancel" onClick={() => setConfirm(false)}>Cancel</button>
+            </div>
+          </Popup>
+        )}
       </section>
 
       <span className="mp-badges mp-detail-style">

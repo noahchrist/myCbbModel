@@ -40,13 +40,20 @@ CAT_KEYS = list(CATEGORIES)
 STAT_CATEGORY = {s: c for c, d in CATEGORIES.items() for s in d["tilt"] + d["model"]}
 assert sorted(STAT_CATEGORY) == sorted(STATS), "every stat must be in exactly one category"
 
-# Base models = training mixes: share of total sample weight on last season (the rest on 2011-18).
+# Base models = training mixes: share of total sample weight on last season (the rest on history).
+# `history` = the train_games source for the rest. Old School uses ratings-only point-in-time history
+# (hist_pit): with the leaky end-of-season history at half the weight it was the weakest base (k_use
+# 0.016 vs 0.023, CLV +0.45 vs +0.53); hist_pit lifted it to k_use 0.024, CLV +0.57 (2026-12-22
+# test). Hybrid's 20% share was a wash either way, so it kept `hist`.
 BASES = {
-    "modern":     {"label": "Modern", "share": 1.0, "blurb": "Last season only (point-in-time KenPom)."},
-    "hybrid":     {"label": "Hybrid", "share": 0.8, "blurb": "80% last season, 20% the 2011-18 seasons."},
-    "oldschool":  {"label": "Old School", "share": 0.5, "blurb": "Half last season, half 2011-18."},
+    "modern":     {"label": "Modern", "share": 1.0, "history": None,
+                   "blurb": "Last season only (point-in-time KenPom)."},
+    "hybrid":     {"label": "Hybrid", "share": 0.8, "history": "hist",
+                   "blurb": "80% last season, 20% the 2011-18 seasons."},
+    "oldschool":  {"label": "Old School", "share": 0.5, "history": "hist_pit",
+                   "blurb": "Half last season, half 2012-18 (efficiency ratings as of each game day)."},
 }
-TRAIN_SOURCES = ("hist", "kp2026")   # frozen for the season; kp2027 is for calibration / backtests
+TRAIN_SOURCES = ("hist", "hist_pit", "kp2026")   # frozen for the season; kp2027 is for calibration / backtests
 RECENT_SOURCE = "kp2026"
 SUBSAMPLE = 0.8                       # each user model trains on a random 80% (its seed)
 RIDGE_ALPHA = 100.0

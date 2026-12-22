@@ -192,7 +192,7 @@ const CardStack = ({ front, onSwap, stackRef, cards }: {
  * First page. A full-screen voxel hero; scrolling breaks it apart (every voxel floats off) while the
  * "launch" section rises over it: the Games and Models cards, stacked (CardStack).
  * The hero stays behind the whole page as the backdrop (vignette + drifting background voxels).
- * As the stack nears the top, a top bar (centred character + title, account button) drops in and stays.
+ * As the stack nears the top, a top bar (character + title left, account avatar right) drops in and stays.
  */
 const LandingPage = () => {
   const heroRef = useRef<HTMLDivElement>(null);
@@ -312,7 +312,6 @@ const LandingPage = () => {
 
       <header className="lp-bar" aria-hidden={!docked} inert={!docked}>
         <div className="lp-bar-inner">
-          <span aria-hidden="true" />
           <button className="lp-bar-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="weightroom.io, back to top">
             <picture className="lp-bar-logo">
               <source srcSet="/logo.png" media="(prefers-reduced-motion: reduce)" />

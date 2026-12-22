@@ -17,9 +17,7 @@ from pydantic import BaseModel
 from . import pregame
 from .auth import User, current_user, optional_user
 from .engine import common, preview as pv, pricing
-from .engine.backfill import backfill
 from .engine.create import clean_settings, create
-from .engine.picks import load_models
 from .engine.store import calibration
 
 router = APIRouter()
@@ -296,11 +294,8 @@ def create_model(body: ModelIn, user: User = Depends(current_user)):
         mid = create(conn, user.id, name, body.base, settings)
         conn.execute("UPDATE modelNames SET userId = ? WHERE modelName = ? AND userId IS NULL", (user.id, name))
         conn.commit()
-        cconn = common.collect()
-        try:
-            backfill(conn, cconn, load_models(conn, [mid]))
-        finally:
-            cconn.close()
+        # no backfill: a new model starts 0-0 and makes its first picks at the next morning's run
+        # (the builder's preview shows how it would have done)
         m = conn.execute("SELECT * FROM models WHERE id = ?", (mid,)).fetchone()
         rows = conn.execute("SELECT * FROM model_picks WHERE model_id = ?", (mid,)).fetchall()
         return _model_out(m, rows)
