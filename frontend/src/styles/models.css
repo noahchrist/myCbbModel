@@ -287,17 +287,12 @@
 /* ---------------------------------------------------------------- lifter (a model's character, Lifter.tsx) */
 
 .lf { display: block; image-rendering: pixelated; }
-.lf g { animation: 1.48s linear var(--lf-delay, 0ms) infinite both; }
-.lf-f0 { animation-name: lf-f0 !important; }
-.lf-f1 { animation-name: lf-f1 !important; }
-.lf-f2 { animation-name: lf-f2 !important; }
-/* the gif's frame times: 400 / 180 / 900 ms of a 1480 ms loop */
-@keyframes lf-f0 { 0%, 27.02% { opacity: 1; } 27.03%, 100% { opacity: 0; } }
-@keyframes lf-f1 { 0%, 27.02% { opacity: 0; } 27.03%, 39.18% { opacity: 1; } 39.19%, 100% { opacity: 0; } }
-@keyframes lf-f2 { 0%, 39.18% { opacity: 0; } 39.19%, 100% { opacity: 1; } }
+/* one <g> per step of the character's sequence; Lifter.tsx adds each step's keyframes (lf-<name>-<i>) */
+.lf g { animation-duration: var(--lf-dur, 1480ms); animation-timing-function: linear; animation-delay: var(--lf-delay, 0ms);
+        animation-iteration-count: infinite; animation-fill-mode: both; }
 @media (prefers-reduced-motion: reduce) {
   .lf g { animation: none !important; }
-  .lf-f1, .lf-f2 { opacity: 0; }
+  .lf g:not(:first-child) { opacity: 0; }
 }
 .am-card, .am-open, .mp-card-btn { position: relative; }
 .am-lifter { position: absolute; top: 1.1rem; right: 1.3rem; }

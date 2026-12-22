@@ -75,6 +75,10 @@ BANKROLL = 100.0      # notional units; stakes are a share of this fixed bankrol
 MAX_STAKE = 5.0       # units
 DEFAULT_PRICE = -110
 MAX_MODELS_PER_USER = 2
+# Lifter characters (frontend/src/lib/characters.ts): every model gets one of these, from its settings hash.
+# The original shoulder-press lifter (the logo) is reserved for the site owner's models: admins and these usernames.
+CHARACTERS = ("shoot", "dribble", "squat", "deadlift")
+PRESS_USERS = {"noahchrist6"}
 SEASON = 2027
 BACKFILL_START = "2026-11-15"   # first day of picks for new / demo models (KenPom settled enough)
 PICK_HOUR_UTC = 13               # morning line: 13:00 UTC on the pick day, after the 12:05 KenPom snapshot

@@ -68,7 +68,7 @@ export const COLORS = {
   navy: "#09253E",  // brand dark
   light: "#E9F3FC", // page background (= --lighter)
   ink: "#141414",
-  bone: "#EBEBEB",
+  bone: "#D2A578",  // skin (tan; was #EBEBEB, too faint on the light page)
   text: "#FFFFFF",
 };
 
