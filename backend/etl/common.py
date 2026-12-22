@@ -154,6 +154,25 @@ CREATE TABLE IF NOT EXISTS kenpom_fanmatch_pulls (
     n_games INTEGER NOT NULL
 );
 
+-- ESPN's public scoreboard per date (14_espn_schedule.py): the schedule days ahead, with ESPN's
+-- home team and neutral-site flag; used to set games.site before KenPom fanmatch has the date.
+-- A re-pull of a date replaces that date's rows.
+CREATE TABLE IF NOT EXISTS espn_schedule (
+    espn_id TEXT PRIMARY KEY,
+    game_date TEXT NOT NULL,
+    start_utc TEXT,
+    home TEXT,
+    away TEXT,
+    home_kpid INTEGER,
+    away_kpid INTEGER,
+    neutral INTEGER,
+    venue TEXT,
+    city TEXT,
+    state TEXT,
+    status TEXT,
+    loaded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_espn_schedule_start ON espn_schedule (start_utc);
 -- One row per game, book and pull; change-only per (game, book). An all-null row means the
 -- book took the game off the board before tip. last_update = the book's own quote time.
 CREATE TABLE IF NOT EXISTS odds_lines (
@@ -321,8 +340,9 @@ def _migrate_wide_odds(conn):
     return written
 
 
-# Columns added to games after it was first created (site + kp_game_id: 2026-12-18, fanmatch).
-GAMES_ADDED_COLUMNS = [("site", "TEXT"), ("kp_game_id", "INTEGER")]
+# Columns added to games after it was first created (site + kp_game_id: 2026-12-18, fanmatch;
+# site_source: 2026-12-22, 'espn' or 'kenpom', NULL on rows set before then = fanmatch).
+GAMES_ADDED_COLUMNS = [("site", "TEXT"), ("kp_game_id", "INTEGER"), ("site_source", "TEXT")]
 
 
 def _add_kenpom_columns(conn):
