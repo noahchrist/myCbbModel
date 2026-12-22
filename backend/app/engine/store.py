@@ -15,7 +15,7 @@ SCHEMA = [
         name TEXT NOT NULL,
         base TEXT NOT NULL,
         seed INTEGER NOT NULL,
-        settings TEXT NOT NULL,          -- JSON: sliders, trust, bet_types, risk
+        settings TEXT NOT NULL,          -- JSON: sliders, trust, risk (every model bets spreads + totals)
         coefs TEXT NOT NULL,             -- JSON: spread / total fits (model.fit)
         created_at TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active',   -- active | deleted

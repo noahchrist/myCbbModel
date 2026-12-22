@@ -57,6 +57,13 @@ RISK = {
     "moderate":   {"label": "Moderate", "kelly": 0.25, "min_ev": 0.01, "max_picks": 4},
     "aggressive": {"label": "Aggressive", "kelly": 0.5, "min_ev": 0.0, "max_picks": 5},
 }
+# A model's archetype (shown on its card) = base x risk preset, all named after offenses:
+# newer systems for Modern, classic ones for Old School; patient -> up-tempo from Reserved to Aggressive.
+ARCHETYPES = {
+    ("modern", "reserved"): "Pace and Space", ("modern", "moderate"): "Five Out", ("modern", "aggressive"): "Moreyball",
+    ("hybrid", "reserved"): "Motion Offense", ("hybrid", "moderate"): "Pick and Roll", ("hybrid", "aggressive"): "Dribble Drive",
+    ("oldschool", "reserved"): "Four Corners", ("oldschool", "moderate"): "High Post", ("oldschool", "aggressive"): "Showtime",
+}
 BANKROLL = 100.0      # notional units; stakes are a share of this fixed bankroll (no compounding)
 MAX_STAKE = 5.0       # units
 DEFAULT_PRICE = -110
@@ -71,7 +78,7 @@ SITE_FLIP = {"semi_away", "away"}   # collect.db rows whose listed home team is 
 
 
 def default_settings():
-    return {"sliders": {c: 5 for c in CAT_KEYS}, "trust": 5, "bet_types": "both", "risk": "moderate"}
+    return {"sliders": {c: 5 for c in CAT_KEYS}, "trust": 5, "risk": "moderate"}
 
 
 def utc_now():

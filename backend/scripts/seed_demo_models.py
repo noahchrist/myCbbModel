@@ -1,14 +1,19 @@
-"""Demo models: recreate last season's models (names + slider settings) as this-season models owned
-by a non-login `demo` account, and backfill their picks from BACKFILL_START. They show up in
-Community Picks like any model; `is_demo = 1` marks them for removal.
+"""Demo / test models: this-season models with varied settings (base, risk, market trust, bet
+types, slider style drawn from a fixed random seed), named after last season's models, and
+backfilled from BACKFILL_START. By default they belong to a non-login `demo` account; --user puts
+them under a real account (to see My Models filled in). Every model made here has `is_demo = 1`,
+so --wipe removes all of them, whoever owns them. Test data only: not for prod.
 
-  venv/bin/python scripts/seed_demo_models.py [--n 10]   # create (skips names that already exist)
-  venv/bin/python scripts/seed_demo_models.py --wipe     # delete every demo model and its picks
+  venv/bin/python scripts/seed_demo_models.py [--n 18]              # demo account
+  venv/bin/python scripts/seed_demo_models.py --user noahchrist6 --n 2
+  venv/bin/python scripts/seed_demo_models.py --wipe                # delete every demo model + picks
 
-Run from backend/. Back up master.db first on the server. Legacy tables are only read.
+Run from backend/. Back up master.db first. Legacy tables are only read. Skips names that
+already exist as demo models.
 """
 import argparse
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -20,13 +25,6 @@ from app.engine.picks import load_models  # noqa: E402
 from app.engine.store import ensure_schema  # noqa: E402
 
 DEMO_USER = "demo"
-OLD_TO_NEW = {"weightGenOff": "offense", "weightGenDef": "defense", "weightPace": "pace",
-              "weightThrees": "threes", "weightFts": "freethrows", "weightPerDef": "perimeter",
-              "weightIntDef": "interior", "weightBoards": "rebounding", "weightPlaymaking": "playmaking",
-              "weightIntangibles": "intangibles"}
-STYLE_TO_RISK = {"Aggressive": "aggressive", "Moderate": "moderate", "Reserved": "reserved"}
-BASE_CYCLE = ["hybrid", "modern", "oldschool"]
-TRUST_CYCLE = [5, 6, 4, 7, 5, 3]
 
 
 def ensure_demo_user(conn):
@@ -47,9 +45,39 @@ def wipe(conn):
     print(f"wiped {len(ids)} demo model(s)")
 
 
+def random_settings(rng):
+    """One plausible user model. Slider styles: all neutral, one strong lean, a few leans, or
+    everything moved around."""
+    cats = list(common.CAT_KEYS)
+    sliders = {c: 5 for c in cats}
+    style = rng.choices(["neutral", "one", "few", "scattered"], weights=[1, 3, 4, 2])[0]
+    if style == "one":
+        sliders[rng.choice(cats)] = rng.choice([0, 1, 2, 8, 9, 10])
+    elif style == "few":
+        for c in rng.sample(cats, rng.randint(2, 4)):
+            sliders[c] = rng.choice([1, 2, 3, 7, 8, 9, 10])
+    elif style == "scattered":
+        sliders = {c: min(10, max(0, round(rng.gauss(5, 2.5)))) for c in cats}
+    return {"sliders": sliders,
+            "trust": rng.choice([2, 3, 4, 5, 5, 6, 7, 8]),
+            "risk": rng.choice(list(common.RISK))}, style
+
+
+def user_id(conn, username):
+    if username == DEMO_USER:
+        ensure_demo_user(conn)
+        return DEMO_USER
+    r = conn.execute("SELECT id FROM users WHERE lower(username) = lower(?)", (username,)).fetchone()
+    if r is None:
+        sys.exit(f"no user named {username}")
+    return r[0]
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=10)
+    ap.add_argument("--n", type=int, default=18)
+    ap.add_argument("--user", default=DEMO_USER, help="username to own the models (default: demo)")
+    ap.add_argument("--rng-seed", type=int, default=2027)
     ap.add_argument("--wipe", action="store_true")
     args = ap.parse_args()
     ensure_schema()
@@ -57,25 +85,23 @@ def main():
     if args.wipe:
         wipe(conn)
         return
-    ensure_demo_user(conn)
-    have = {r[0] for r in conn.execute("SELECT name FROM models WHERE is_demo = 1")}
-    old = conn.execute(f"""SELECT id, modelName, bettingStyle, {', '.join(OLD_TO_NEW)} FROM modelDetailsMM
-                           WHERE id != 999 ORDER BY id""").fetchall()
-    seen, new_ids = set(), []
-    for i, r in enumerate(old):
-        name = r["modelName"]
-        if not name or name in seen or name in have:
-            continue
-        seen.add(name)
-        if len(seen) > args.n:
-            break
-        sliders = {new: int(round((r[o] if r[o] is not None else 4.5) * 10 / 9)) for o, new in OLD_TO_NEW.items()}
-        settings = {"sliders": sliders, "trust": TRUST_CYCLE[i % len(TRUST_CYCLE)], "bet_types": "both",
-                    "risk": STYLE_TO_RISK.get(r["bettingStyle"], "moderate")}
-        base = BASE_CYCLE[i % len(BASE_CYCLE)]
-        mid = create(conn, DEMO_USER, name, base, settings, is_demo=True)
+    uid = user_id(conn, args.user)
+    rng = random.Random(f"{args.rng_seed}:{args.user}")
+    taken = {r[0] for r in conn.execute("SELECT name FROM models WHERE is_demo = 1")}
+    names = [r[0] for r in conn.execute("""SELECT modelName FROM modelDetailsMM WHERE id != 999
+                                           AND modelName IS NOT NULL GROUP BY modelName ORDER BY min(id)""")]
+    names += [r[0] for r in conn.execute("SELECT modelName FROM modelNames ORDER BY modelName")]
+    names = [n for n in dict.fromkeys(names) if n not in taken]
+    if args.user != DEMO_USER:   # real users get names from the end, so demo runs keep last season's
+        names.reverse()
+    new_ids = []
+    for name in names[:args.n]:
+        settings, style = random_settings(rng)
+        base = rng.choice(list(common.BASES))
+        mid = create(conn, uid, name, base, settings, is_demo=True, seed=rng.randrange(2 ** 31))
         new_ids.append(mid)
-        print(f"created demo model {mid} '{name}' ({base}, {settings['risk']}, trust {settings['trust']})")
+        print(f"created {mid} '{name}' for {args.user}: {base}, {settings['risk']}, trust {settings['trust']}, "
+              f"sliders {style}")
     if new_ids:
         n = backfill(conn, common.collect(), load_models(conn, new_ids))
         print(f"backfilled {n} picks for {len(new_ids)} model(s)")

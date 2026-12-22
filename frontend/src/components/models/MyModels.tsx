@@ -1,18 +1,9 @@
 import { useEffect, useState } from 'react';
 import { getJSON } from '../../lib/api';
-import type { MyModels as MyModelsData, ModelSummary } from '../../lib/models';
-import { pct, pts, record, tone, units } from '../../lib/models';
-
-export const StatTiles = ({ s }: { s: ModelSummary['stats'] }) => (
-  <dl className="mp-tiles">
-    <div><dt>Record</dt><dd>{record(s)}</dd></div>
-    <div><dt>Units</dt><dd className={tone(s.units)}>{units(s.units)}</dd></div>
-    <div><dt>ROI</dt><dd className={tone(s.roi)}>{pct(s.roi)}</dd></div>
-    <div><dt>CLV</dt><dd className={tone(s.clv_pts)}>{s.clv_pts === null ? '–' : `${pts(s.clv_pts, 2)} pts`}</dd></div>
-    <div><dt>Beat the close</dt><dd>{pct(s.beat_close, 0)}</dd></div>
-    <div><dt>Bankroll</dt><dd>{s.bankroll.toFixed(1)}u</dd></div>
-  </dl>
-);
+import type { MyModels as MyModelsData } from '../../lib/models';
+import StatTiles from './StatTiles';
+import Lifter, { colorVars } from './Lifter';
+import BankrollChart from './BankrollChart';
 
 /** The signed-in user's models as cards, plus the way into the builder. */
 const MyModels = ({ onOpen, onBuild }: { onOpen: (id: number) => void; onBuild: () => void }) => {
@@ -40,14 +31,21 @@ const MyModels = ({ onOpen, onBuild }: { onOpen: (id: number) => void; onBuild: 
       <ul className="mp-cards">
         {data.models.map(m => (
           <li key={m.id}>
-            <button className="mp-card-btn" onClick={() => onOpen(m.id)}>
-              <span className="mp-card-head">
-                <span className="mp-card-name">{m.name}</span>
-                <span className="mp-badges"><span className="mp-badge">{m.base_label}</span><span className="mp-badge">{m.risk_label}</span></span>
-              </span>
-              <StatTiles s={m.stats} />
-              {m.stats.pending > 0 && <span className="mp-dim">{m.stats.pending} pick{m.stats.pending === 1 ? '' : 's'} pending</span>}
-            </button>
+            <div className="mp-card-btn mc-themed mm-card" style={colorVars(m.colors)} role="button" tabIndex={0}
+              aria-label={`Open ${m.name}`} onClick={() => onOpen(m.id)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(m.id); } }}>
+              <div className="mm-left">
+                <div className="mm-head">
+                  <Lifter colors={m.colors} offset={m.id * 337} />
+                  <span className="mp-card-head">
+                    <span className="mp-card-name">{m.name}</span>
+                    <span className="mp-badges"><span className="mp-badge mp-arch" title={`${m.base_label} · ${m.risk_label}`}>{m.archetype}</span></span>
+                  </span>
+                </div>
+                <StatTiles s={m.stats} brief />
+              </div>
+              <BankrollChart series={m.bankroll} height={150} xCount={4} />
+            </div>
           </li>
         ))}
       </ul>

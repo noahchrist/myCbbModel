@@ -33,9 +33,6 @@ def clean_settings(raw):
     if not isinstance(t, (int, float)) or not 0 <= t <= 10:
         raise ValueError("market trust must be 0-10")
     s["trust"] = int(round(t))
-    if raw.get("bet_types", "both") not in ("both", "spreads", "totals"):
-        raise ValueError("bet_types must be both, spreads or totals")
-    s["bet_types"] = raw.get("bet_types", "both")
     if raw.get("risk", "moderate") not in RISK:
         raise ValueError(f"risk must be one of {', '.join(RISK)}")
     s["risk"] = raw.get("risk", "moderate")

@@ -4,17 +4,18 @@ preview; Community Picks.
 Who is calling comes only from auth's current_user / optional_user. A model's settings and
 picks are visible to its owner only; Community Picks shows aggregates without model names.
 """
+import hashlib
 import json
 import re
 import statistics
 from collections import Counter, defaultdict
-from datetime import date as date_cls
+from datetime import date as date_cls, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from . import pregame
-from .auth import User, current_user
+from .auth import User, current_user, optional_user
 from .engine import common, preview as pv, pricing
 from .engine.backfill import backfill
 from .engine.create import clean_settings, create
@@ -62,8 +63,23 @@ def _pick_text(r):
     return f"{team} {'+' if r['line'] > 0 else ''}{r['line']:g}" if r["line"] else f"{team} PK"
 
 
+_SHORT = {}
+
+
+def short_name(team):
+    """School name without the mascot ("St. John's Red Storm" -> "St. John's"), from teamsMaster."""
+    if not _SHORT:
+        conn = common.master(readonly=True)
+        try:
+            _SHORT.update(conn.execute("SELECT theoddsTeamName, teamName FROM teamsMaster "
+                                       "WHERE theoddsTeamName IS NOT NULL AND teamName IS NOT NULL").fetchall())
+        finally:
+            conn.close()
+    return _SHORT.get(team) or team
+
+
 def _pick_out(r):
-    return {
+    return {"home_short": short_name(r["home_team"]), "away_short": short_name(r["away_team"]),
         "id": r["id"], "game_id": r["game_id"], "pick_day": r["pick_day"], "commence_time": r["commence_time"],
         "home_team": r["home_team"], "away_team": r["away_team"], "bet_type": r["bet_type"], "side": r["side"],
         "pick": _pick_text(r), "line": r["line"], "price": r["price"], "market_prob": r["market_prob"],
@@ -75,10 +91,78 @@ def _pick_out(r):
     }
 
 
+# Lifter palette: shades of blue, orange, yellow and grey / white / black (the site's colours).
+# Which part may wear which: hair not black / white (the eyes and face would vanish into it),
+# plates not white (invisible on a light card), belt not dark (it sits between shirt and pants).
+PALETTE = [  # (hex, family, hair, plates, belt)
+    ("#123f6b", "blue", 1, 1, 1), ("#2f6fb0", "blue", 1, 1, 1), ("#4f8fd6", "blue", 1, 1, 1),
+    ("#68ace8", "blue", 1, 1, 1), ("#9ccbf2", "blue", 1, 1, 1),
+    ("#a8501f", "orange", 1, 1, 1), ("#d9691f", "orange", 1, 1, 1), ("#ef8a3c", "orange", 1, 1, 1),
+    ("#e8a468", "orange", 1, 1, 1),
+    ("#b8901c", "yellow", 1, 1, 1), ("#e0b12e", "yellow", 1, 1, 1), ("#f2cd5c", "yellow", 1, 1, 1),
+    ("#f6df96", "yellow", 1, 1, 1),
+    ("#1c1c1c", "grey", 0, 1, 0), ("#4d4d4d", "grey", 0, 1, 0), ("#8c8c8c", "grey", 1, 1, 1),
+    ("#bdbdbd", "grey", 1, 1, 1), ("#fafafa", "grey", 0, 0, 1),
+]
+
+PALE = {"#9ccbf2", "#f6df96"}
+
+
+def _luma(hexcolor):
+    r, g, b = (int(hexcolor[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def lifter_colors(settings, seed):
+    """A model's lifter colours (hair, weights, belt) + `accent` (its card's border / name colour),
+    fixed by its settings + seed, like last season's slider colours. A hash, so the colours don't
+    reveal the (owner-only) sliders. Three different palette colours from at least two families;
+    the accent is the darkest non-grey, non-pale one (a pale border / name would wash out)."""
+    key = json.dumps({"s": settings.get("sliders"), "t": settings.get("trust"), "r": settings.get("risk"),
+                      "seed": seed}, sort_keys=True)
+    h = hashlib.sha256(key.encode()).digest()
+    for attempt in range(0, len(h) - 3, 3):
+        picks = []
+        for part, byte in zip((2, 3, 4), h[attempt:attempt + 3]):
+            ok = [p for p in PALETTE if p[part]]
+            picks.append(ok[byte % len(ok)])
+        fams = {p[1] for p in picks}
+        strong = [p[0] for p in picks if p[1] != "grey" and p[0] not in PALE]
+        if len({p[0] for p in picks}) == 3 and len(fams) >= 2 and strong:
+            break
+    hair, weights, belt = (p[0] for p in picks)
+    accent = min(strong, key=_luma)
+    return {"hair": hair, "weights": weights, "belt": belt, "accent": accent}
+
+
+def _labels(base, risk):
+    return {"base_label": common.BASES[base]["label"], "risk_label": common.RISK[risk]["label"],
+            "archetype": common.ARCHETYPES[(base, risk)]}
+
+
+def _bankroll(rows):
+    """[{day, bankroll}]: 100 units the day before the model's first pick day, then every calendar day
+    to its last graded one: 100 + units won on picks made through that day (quiet days carry over)."""
+    graded = [r for r in rows if r["result"] and r["result"] != "void"]
+    if not graded:
+        return []
+    by_day = defaultdict(float)
+    for r in graded:
+        by_day[r["pick_day"]] += r["units"] or 0
+    d, end = date_cls.fromisoformat(min(r["pick_day"] for r in rows)), date_cls.fromisoformat(max(by_day))
+    bank = common.BANKROLL
+    out = [{"day": (d - timedelta(days=1)).isoformat(), "bankroll": bank}]   # the starting 100
+    while d <= end:
+        bank += by_day.get(d.isoformat(), 0.0)
+        out.append({"day": d.isoformat(), "bankroll": round(bank, 2)})
+        d += timedelta(days=1)
+    return out
+
+
 def _model_out(m, rows):
     s = json.loads(m["settings"])
-    return {"id": m["id"], "name": m["name"], "base": m["base"], "base_label": common.BASES[m["base"]]["label"],
-            "created_at": m["created_at"], "settings": s, "risk_label": common.RISK[s["risk"]]["label"],
+    return {"bankroll": _bankroll(rows), "colors": lifter_colors(s, m["seed"]), "id": m["id"], "name": m["name"], "base": m["base"], **_labels(m["base"], s["risk"]),
+            "created_at": m["created_at"], "settings": s,
             "stats": _stats(rows)}
 
 
@@ -131,6 +215,34 @@ def my_models(user: User = Depends(current_user)):
         conn.close()
     limit = None if user.role == "admin" else common.MAX_MODELS_PER_USER
     return {"models": out, "limit": limit, "can_create": limit is None or len(out) < limit}
+
+
+@router.get("/models/all")
+def all_models(user: User | None = Depends(optional_user)):
+    """Every active model's season record for the public model cards: name, owner, base, risk and
+    bet types, plus stats. No sliders, coefficients or picks (those stay owner-only). `all` = the
+    same stats over every model's picks together. Best ROI first (no graded picks last)."""
+    conn = common.master(readonly=True)
+    try:
+        ms = conn.execute("""SELECT m.*, u.username FROM models m JOIN users u ON u.id = m.user_id
+                             WHERE m.status = 'active'""").fetchall()
+        picks = defaultdict(list)
+        for r in conn.execute("""SELECT p.* FROM model_picks p JOIN models m ON m.id = p.model_id
+                                 WHERE m.status = 'active'"""):
+            picks[r["model_id"]].append(r)
+    finally:
+        conn.close()
+    out = []
+    for m in ms:
+        s = json.loads(m["settings"])
+        out.append({"id": m["id"], "name": m["name"], "owner": m["username"], "colors": lifter_colors(s, m["seed"]),
+                    "mine": user is not None and m["user_id"] == user.id,
+                    "base": m["base"], **_labels(m["base"], s["risk"]),
+                    "risk": s["risk"],
+                    "created_at": m["created_at"], "stats": _stats(picks[m["id"]])})
+    out.sort(key=lambda x: (x["stats"]["roi"] is None, -(x["stats"]["roi"] or 0), x["name"]))
+    every = [r for rows in picks.values() for r in rows]
+    return {"models": out, "all": _stats(every), "picks_from": common.BACKFILL_START}
 
 
 @router.get("/models/{model_id}")
@@ -234,9 +346,10 @@ def delete_model(model_id: int, user: User = Depends(current_user)):
 # ------------------------------------------------------------------------------ community picks
 @router.get("/community-picks/{date}")
 def community_picks(date: str):
-    """Every model's picks for a day, grouped by game + bet + side, best community EV first. A
-    community pick = positive EV at the average chance of all models that priced the game (models
-    that passed count too), however many models actually took it. No model names."""
+    """Community picks for a day, best community EV first: sides any model picked, grouped by game +
+    bet + side, kept when the EV at the average chance of all models that priced the game (models
+    that passed count too) is above COMMUNITY_MIN_EV, however many models actually took it.
+    `n_considered` = sides picked by at least one model before that filter. No model names."""
     day = _day(date)
     conn = common.master(readonly=True)
     try:
@@ -254,9 +367,6 @@ def community_picks(date: str):
     groups = defaultdict(list)
     for r in rows:
         groups[(r["game_id"], r["bet_type"], r["side"])].append(r)
-    by_market = Counter()
-    for (gid, bt, _), g in groups.items():
-        by_market[(gid, bt)] += len(g)
     picks = []
     for (gid, bt, side), g in groups.items():
         line = Counter(r["line"] for r in g).most_common(1)[0][0]
@@ -266,22 +376,16 @@ def community_picks(date: str):
         # that passed included), and the EV of that chance at the line's price
         ev_ps = evals.get((gid, bt))
         if ev_ps:
-            first = statistics.mean(ev_ps)
-            p = first if side in ("home", "over") else 1 - first
+            p_first = statistics.mean(ev_ps)
+            p = p_first if side in ("home", "over") else 1 - p_first
         else:   # picks made before model_evals existed: the backing models only
             p = statistics.mean(r["model_prob"] for r in g)
         dec = pricing.decimal(price)
         cons_ev = p * (dec - 1) - (1 - p)
-        cats = defaultdict(lambda: {"pts": 0.0, "n": 0})
-        ranks = {}
-        for r in g:
-            for e in json.loads(r["explain"] or "[]"):
-                cats[e["cat"]]["pts"] += e["pts"]
-                cats[e["cat"]]["n"] += 1
-                cats[e["cat"]]["label"] = e["label"]
-                if "home_rank" in e:
-                    ranks[e["cat"]] = (e["home_rank"], e["away_rank"], e.get("stat"))
-        top = sorted(cats.items(), key=lambda kv: -kv[1]["pts"])[:3]
+        # how far the models' support goes: bet it ⊆ see +EV (at this price) ⊆ lean this way (> 50%)
+        side_ps = [q if side in ("home", "over") else 1 - q for q in (ev_ps or [])]
+        n_ev = max(len(g), sum(q * dec - 1 > 0 for q in side_ps))
+        n_lean = max(n_ev, sum(q > 0.5 for q in side_ps))
         clv = [r["clv_pts"] for r in g if r["clv_pts"] is not None]
         first_r = g[0]
         picks.append({
@@ -291,21 +395,15 @@ def community_picks(date: str):
             "commence_time": first_r["commence_time"],
             "home_score": first_r["home_score"], "away_score": first_r["away_score"],
             "result": next((r["result"] for r in g if r["result"]), None),   # win | loss | push | void
-            "n_models": len(g), "opposed": by_market[(gid, bt)] - len(g), "n_priced": len(ev_ps or g),
-            "market_prob": round(statistics.mean(r["market_prob"] for r in g), 4),
+            "n_models": len(g), "n_ev": n_ev, "n_lean": n_lean, "n_priced": len(ev_ps or g),
             "consensus_prob": round(p, 4), "consensus_ev": round(cons_ev, 4),
-            "avg_stake": round(statistics.mean(r["stake"] for r in g), 2),
-            "avg_edge": round(statistics.mean(r["edge"] for r in g), 2),
             "clv_pts": round(statistics.mean(clv), 2) if clv else None,
-            "close_line": next((r["close_line"] for r in g if r["close_line"] is not None), None),
-            "categories": [{"cat": c, "label": v["label"], "avg_pts": round(v["pts"] / len(g), 2), "n": v["n"],
-                            **({"home_rank": ranks[c][0], "away_rank": ranks[c][1], "stat": ranks[c][2]} if c in ranks else {})}
-                           for c, v in top],
-            "spread_of_models": sorted([{"prob": round(r["model_prob"], 4), "ev": round(r["ev"], 4), "stake": r["stake"]}
-                                        for r in g], key=lambda x: -x["ev"]),
             "community_pick": cons_ev > COMMUNITY_MIN_EV,
         })
+    considered = len(picks)
+    picks = [p for p in picks if p["community_pick"]]   # only community picks are shown
     picks.sort(key=lambda x: -x["consensus_ev"])
     return {"date": day, "n_models": n_ran, "n_active": n_active, "min_ev": COMMUNITY_MIN_EV, "picks": picks,
+            "n_considered": considered,
             "first_date": first, "last_date": last, "prev_date": prev_day, "next_date": next_day,
             "today": pregame.today_central()}

@@ -55,8 +55,7 @@ def candidates(game, pred_margin, pred_total, k, settings):
     game: line_spread (home side), spread_price_home/away, line_total, over/under_price.
     pred_margin = predicted home - away in the same orientation as the line."""
     out = []
-    bt = settings.get("bet_types", "both")
-    if bt in ("both", "spreads") and game.get("line_spread") is not None and pred_margin is not None:
+    if game.get("line_spread") is not None and pred_margin is not None:
         e_home = pred_margin + game["line_spread"]      # model margin minus market margin
         sides = [("home", e_home, game["spread_price_home"], game["spread_price_away"]),
                  ("away", -e_home, game["spread_price_away"], game["spread_price_home"])]
@@ -65,7 +64,7 @@ def candidates(game, pred_margin, pred_total, k, settings):
         best.update(bet_type="spread", line=game["line_spread"] if best["side"] == "home" else -game["line_spread"],
                     model_value=pred_margin)
         out.append(best)
-    if bt in ("both", "totals") and game.get("line_total") is not None and pred_total is not None:
+    if game.get("line_total") is not None and pred_total is not None:
         e_over = pred_total - game["line_total"]
         sides = [("over", e_over, game["over_price"], game["under_price"]),
                  ("under", -e_over, game["under_price"], game["over_price"])]

@@ -2,12 +2,10 @@
 
 export type BaseKey = 'modern' | 'hybrid' | 'oldschool';
 export type RiskKey = 'reserved' | 'moderate' | 'aggressive';
-export type BetTypes = 'both' | 'spreads' | 'totals';
 
 export interface Settings {
   sliders: Record<string, number>;
   trust: number;
-  bet_types: BetTypes;
   risk: RiskKey;
 }
 
@@ -54,6 +52,8 @@ export interface Pick {
   commence_time: string;
   home_team: string;
   away_team: string;
+  home_short: string;
+  away_short: string;
   bet_type: 'spread' | 'total';
   side: 'home' | 'away' | 'over' | 'under';
   pick: string;
@@ -77,14 +77,20 @@ export interface Pick {
   source: 'live' | 'backfill';
 }
 
+/** A model's lifter colours (hair, weights, belt), from its settings + seed. */
+export interface LifterColors { hair: string; weights: string; belt: string; accent: string }
+
 export interface ModelSummary {
   id: number;
+  bankroll: { day: string; bankroll: number }[];
+  colors: LifterColors;
   name: string;
   base: BaseKey;
   base_label: string;
   created_at: string;
   settings: Settings;
   risk_label: string;
+  archetype: string;
   stats: Stats;
 }
 
@@ -123,16 +129,6 @@ export interface Preview {
   curve: { date: string; units: number }[];
 }
 
-export interface CommunityCategory {
-  cat: string;
-  label: string;
-  avg_pts: number;
-  n: number;
-  stat?: string;
-  home_rank?: number;
-  away_rank?: number;
-}
-
 export interface CommunityPick {
   key: string;
   game_id: string;
@@ -147,18 +143,13 @@ export interface CommunityPick {
   home_score: number | null;
   away_score: number | null;
   result: 'win' | 'loss' | 'push' | 'void' | null;
-  n_models: number; // models that picked this side
-  opposed: number;
+  n_models: number; // models that bet this side
+  n_ev: number;     // models whose chance gives +EV at this price (includes the bettors)
+  n_lean: number;   // models that give this side more than 50% (includes the +EV ones)
   n_priced: number; // models that priced this market (the average is over these)
-  market_prob: number;
   consensus_prob: number; // average chance over every model that priced the market
   consensus_ev: number;   // EV of that chance at the line's price
-  avg_stake: number;
-  avg_edge: number;
   clv_pts: number | null;
-  close_line: number | null;
-  categories: CommunityCategory[];
-  spread_of_models: { prob: number; ev: number; stake: number }[];
   community_pick: boolean;
 }
 
@@ -167,7 +158,8 @@ export interface CommunityDay {
   n_models: number; // models that ran on the day
   n_active: number;
   min_ev: number;
-  picks: CommunityPick[];
+  picks: CommunityPick[]; // community picks only
+  n_considered: number;   // sides any model picked, before the +EV filter
   first_date: string | null;
   last_date: string | null;
   prev_date: string | null;
@@ -201,3 +193,24 @@ export const ordinal = (n: number) => {
 export const impliedProb = (price: number) => (price > 0 ? 100 / (price + 100) : -price / (-price + 100));
 
 export const tone = (n: number | null | undefined) => (n === null || n === undefined || n === 0 ? '' : n > 0 ? 'pos' : 'neg');
+
+export interface PublicModel {
+  id: number;
+  colors: LifterColors;
+  name: string;
+  owner: string;
+  mine: boolean;
+  base: BaseKey;
+  base_label: string;
+  risk: RiskKey;
+  risk_label: string;
+  archetype: string;
+  created_at: string;
+  stats: Stats;
+}
+
+export interface AllModels {
+  models: PublicModel[];
+  all: Stats;
+  picks_from: string;
+}
