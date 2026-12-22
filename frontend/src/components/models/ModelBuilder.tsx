@@ -99,7 +99,8 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
           <h4 className="mp-h">Base model
             <HelpTip label="Base model">
               <p>What the model learns from. Last season's games use the KenPom numbers as they stood the morning of each game.
-                The 2011–18 seasons are a much bigger sample but use end-of-season numbers, so they get a smaller share.</p>
+                The 2011–18 seasons are a much bigger sample but mostly use end-of-season numbers, so Hybrid gives them a small share.
+                Old School gives them half, but learns only the efficiency ratings from them, as they stood each game day.</p>
             </HelpTip>
           </h4>
           <div className="mp-choices">

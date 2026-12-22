@@ -10,8 +10,8 @@ _TRAIN = {"key": None, "df": None}
 
 def train_rows(mconn):
     """train_games history + last season, cached per process until the table is rebuilt."""
-    key = mconn.execute("SELECT count(*), max(built_at) FROM train_games WHERE source IN (?, ?)",
-                        TRAIN_SOURCES).fetchone()
+    key = mconn.execute("SELECT count(*), max(built_at) FROM train_games WHERE source IN "
+                        f"({','.join('?' * len(TRAIN_SOURCES))})", TRAIN_SOURCES).fetchone()
     key = tuple(key)
     if _TRAIN["key"] != key:
         _TRAIN["df"] = training.load(mconn, TRAIN_SOURCES).reset_index(drop=True)

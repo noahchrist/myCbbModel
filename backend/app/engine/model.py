@@ -13,7 +13,11 @@ on a random 80% of the rows chosen by the model's seed. Coefficients are stored 
 A prediction splits exactly into intercept + home court + one contribution per category (the
 model's learned weights). Sliders (0-10, 5 = neutral) then add a tilt per category toward the team
 that is better at it: ((s - 5) / 5) * R_c * mean(home - away z of the category's tilt stats),
-R_c = max(0.5 * |learned pts per SD of those stats|, 1 pt). A slider never scales a learned
+R_c = 0.2 * |learned pts per SD| for offense / defense, 0.5 pt for the others. That moves a
+widely-spread model's margins ~1 pt on average: study 2026-12-21, the old reach (0.5x learned,
+1 pt floor, ~2.2 pts) let sliders drive most picks and cost ~4 pts ROI and half the CLV of the
+same model at all 5s; ~1 pt kept models distinct (~60% of picks shared with an all-5 twin) for a
+small cost. Prod's old x0.9-1.1 multipliers were ~0.5 pt. A slider never scales a learned
 weight, so turning one up can't make the model fade the better team (shooting stats carry
 negative learned weights once efficiency is in the model). For totals only Pace acts.
 """
@@ -26,6 +30,8 @@ from .common import (BASES, CAT_KEYS, CATEGORIES, RECENT_SOURCE, RIDGE_ALPHA, ST
 
 SPREAD_FEATURES = ["site"] + STATS + ["em_sq", "em_cu"]
 NONLINEAR = ("em_sq", "em_cu")      # split between offense and defense by each side's share of em
+OFFDEF_REACH = 0.2    # slider reach: share of the learned pts per SD (offense / defense)
+OTHER_REACH = 0.5     # slider reach in pts per SD for every other spread category
 TOTAL_FEATURES = ["site"] + STATS + ["tempo_x_off", "tempo_x_def"]
 FEATURE_CATEGORY = dict(STAT_CATEGORY, tempo_x_off="pace", tempo_x_def="pace")
 
@@ -65,14 +71,15 @@ def _reach(coef):
     out = {}
     for c, d in CATEGORIES.items():
         if d["tilt"]:
-            out[c] = max(0.5 * abs(sum(coef[s] for s in d["tilt"])), 1.0)
+            out[c] = (OFFDEF_REACH * abs(sum(coef[s] for s in d["tilt"])) if c in ("offense", "defense")
+                      else OTHER_REACH)
     return out
 
 
 def fit(train, base, seed=None):
     """Fit both targets for a base model. seed=None = the full training set (the base fit)."""
-    share = BASES[base]["share"]
-    df = train if share < 1.0 else train[train["source"] == RECENT_SOURCE]
+    share, hist = BASES[base]["share"], BASES[base]["history"]
+    df = train[train["source"].isin([RECENT_SOURCE] + ([hist] if hist and share < 1.0 else []))]
     df = df.reset_index(drop=True)
     if seed is not None:
         keep = np.random.default_rng(seed).random(len(df)) < SUBSAMPLE

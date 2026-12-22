@@ -1,7 +1,8 @@
 """Build / refresh master.db `train_games` (see app/engine/training.py).
 
   venv/bin/python scripts/build_training.py            # everything
-  venv/bin/python scripts/build_training.py --static   # history + last season (once; ~450 ESPN calls first time)
+  venv/bin/python scripts/build_training.py --static   # history + last season (once; ~450 ESPN calls first time;
+                                                       # hist_pit needs data/raw/kenpom_archive/)
   venv/bin/python scripts/build_training.py --current  # this season to date (the daily job runs this)
 
 Run from backend/. Prints row counts and data checks.
@@ -42,7 +43,9 @@ def main():
     m = sqlite3.connect(common.DB_PATH, timeout=30)
     c = common.collect()
     if args.static or both:
-        for name, df in (("hist", training.build_hist(m)), ("kp2026", training.build_kp2026(m, c))):
+        hist = training.build_hist(m)
+        for name, df in (("hist", hist), ("hist_pit", training.build_hist_pit(hist)),
+                         ("kp2026", training.build_kp2026(m, c))):
             n = training.write(m, df, name)
             report(df, name)
             print(f"   wrote {n}")
