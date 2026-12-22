@@ -152,7 +152,7 @@ export const MovementChart = ({ points, endAt, homeName }: { points: MovementPoi
     .map(p => ({ ms: Date.parse(p.t), t: p.t, mean: p[key], n_books: p.n_books }))
     .filter(d => d.mean != null);
   const head = (
-    <h3 className="mv-head"><span>Line movement{market === 'spread' && <span className="mv-note"> ({homeName} spread)</span>}</span>
+    <h3 className="mv-head"><span>Line movement</span>
       <Switch small label="Market" value={market} onChange={setMarket} options={[['spread', 'Spread'], ['total', 'Total']]} />
     </h3>
   );
@@ -189,6 +189,7 @@ export const MovementChart = ({ points, endAt, homeName }: { points: MovementPoi
             dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
+      {market === 'spread' && <div className="mv-note">({homeName} spread)</div>}
     </div>
   );
 };

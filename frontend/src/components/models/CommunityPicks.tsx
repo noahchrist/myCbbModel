@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getJSON } from '../../lib/api';
-import { addDays, formatDayLong, formatDayShort, formatTime } from '../../lib/time';
-import { DayPicker, relDay } from '../games/SlatePanel';
+import { addDays, formatDayShort, formatTime } from '../../lib/time';
+import { DayPicker } from '../games/SlatePanel';
 import HelpTip from '../games/HelpTip';
 import type { CommunityDay, CommunityPick } from '../../lib/models';
 import { signedPct } from '../../lib/models';
@@ -67,7 +67,6 @@ const CommunityPicks = ({ day, today, onDay, actions, children }: {
     return () => ctl.abort();
   }, [day]);
 
-  const sub = relDay(day, today);
 
   return (
     <div className="lp-panel sp cp mp-scope">
@@ -76,10 +75,7 @@ const CommunityPicks = ({ day, today, onDay, actions, children }: {
           <button className="sp-icon" onClick={() => onDay(addDays(day, -1))} aria-label="Previous day">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
           </button>
-          <DayPicker day={day} min={data?.first_date} onPick={onDay}>
-            <span className="sp-day-title">{formatDayLong(day)}</span>
-            <span className="sp-day-sub">{sub || '\u00a0'}</span>
-          </DayPicker>
+          <DayPicker day={day} today={today} min={data?.first_date} onPick={onDay} />
           <button className="sp-icon" onClick={() => onDay(addDays(day, 1))} aria-label="Next day">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
           </button>

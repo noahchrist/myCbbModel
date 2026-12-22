@@ -7,9 +7,6 @@ import GameDetail from './GameDetail';
 export const TOP_N = 25; // AP Top 25
 const BAR_H = 56; // the landing's docked bar (.lp-bar): keep an opened row below it
 
-export const relDay = (day: string, today: string) =>
-  day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : day === addDays(today, -1) ? 'Yesterday' : '';
-
 const isTop = (g: GameSummary) => g.away.ap_rank !== null || g.home.ap_rank !== null;
 
 /** Total text: the long form, with the short one swapped in on phones (CSS). */
@@ -147,11 +144,30 @@ const GameRow = ({ g, open, onToggle }: { g: GameSummary; open: boolean; onToggl
   );
 };
 
-/** The date the native picker opens on; clicking the day title opens it. */
-export const DayPicker = ({ day, min, max, onPick, children }: {
-  day: string; min?: string | null; max?: string | null; onPick: (d: string) => void; children: React.ReactNode;
+/** The day title (today's date in orange); clicking it opens the native date picker. */
+export const DayPicker = ({ day, today, min, max, onPick }: {
+  day: string; today: string; min?: string | null; max?: string | null; onPick: (d: string) => void;
 }) => {
   const input = useRef<HTMLInputElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLSpanElement>(null);
+  // Full size unless the date is wider than the button (long dates on phones): then shrink it just enough.
+  useLayoutEffect(() => {
+    const b = btn.current, t = title.current;
+    if (!b || !t) return;
+    const fit = () => {
+      t.style.removeProperty('--fit');
+      const cs = getComputedStyle(b);
+      const room = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const w = t.getBoundingClientRect().width;
+      if (w > room && room > 0) t.style.setProperty('--fit', String(Math.max(0.7, room / w)));
+    };
+    fit();
+    document.fonts?.ready.then(fit);
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, [day]);
   const open = () => {
     const el = input.current;
     if (!el) return;
@@ -159,7 +175,10 @@ export const DayPicker = ({ day, min, max, onPick, children }: {
   };
   return (
     <div className="sp-day">
-      <button className="sp-day-btn" onClick={open} aria-label={`Pick a date (showing ${formatDayLong(day)})`}>{children}</button>
+      <button ref={btn} className="sp-day-btn" onClick={open}
+        aria-label={`Pick a date (showing ${day === today ? 'today, ' : ''}${formatDayLong(day)})`}>
+        <span ref={title} className={`sp-day-title${day === today ? ' is-today' : ''}`}>{formatDayLong(day)}</span>
+      </button>
       <input ref={input} type="date" className="sp-day-input" tabIndex={-1} aria-hidden="true"
         value={day} min={min ?? undefined} max={max ?? undefined}
         onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onPick(e.target.value); }} />
@@ -206,10 +225,7 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
           <button className="sp-icon" onClick={() => onDay(addDays(day, -1))} aria-label="Previous day">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
           </button>
-          <DayPicker day={day} min={slate?.season_first} max={slate?.season_last} onPick={onDay}>
-            <span className="sp-day-title">{formatDayLong(day)}</span>
-            {relDay(day, today) && <span className="sp-day-sub">{relDay(day, today)}</span>}
-          </DayPicker>
+          <DayPicker day={day} today={today} min={slate?.season_first} max={slate?.season_last} onPick={onDay} />
           <button className="sp-icon" onClick={() => onDay(addDays(day, 1))} aria-label="Next day">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
           </button>

@@ -372,8 +372,9 @@
   cursor: pointer;
 }
 .sp-day-btn:hover { background: rgba(9, 37, 62, 0.048); }
-.sp-day-title { font-size: 1.2rem; line-height: 1.25; }
-.sp-day-sub { font-size: 0.78rem; color: rgba(9, 37, 62, 0.7); }
+/* --fit (< 1) is set by DayPicker only when the date would overflow the button */
+.sp-day-title { font-size: calc(1.2rem * var(--fit, 1)); line-height: 1.25; white-space: nowrap; }
+.sp-day-title.is-today { color: var(--secondary-dark); }
 .sp-day-input { position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
 /* All | Top 25: a two-way switch with a sliding thumb */
@@ -561,9 +562,9 @@
 @media (max-width: 768px) {
   .sp-toolbar { flex-direction: column; align-items: stretch; }
   .sp-daynav { justify-content: space-between; }
-  .sp-day { flex: 1; }
+  .sp-day { flex: 1; min-width: 0; }
   .sp-day-btn { min-width: 0; width: 100%; }
-  .sp-day-title { font-size: 1rem; }
+  .sp-day-title { font-size: calc(1rem * var(--fit, 1)); }
   .sp-seg { justify-content: center; }
   .sp-switch { align-self: center; }
   .sp-games { grid-template-columns: minmax(0, 1fr); }
@@ -726,7 +727,7 @@
 .group-label { display: inline-flex; align-items: center; gap: 0.6rem; }
 .window-row td { text-align: center !important; padding-top: 0.6rem !important; }
 .mv-head { justify-content: space-between; }
-.mv-note { font-size: 0.78rem; font-weight: 400; color: var(--text-muted); }
+.mv-note { text-align: center; margin-top: 2px; padding: 0 22px 0 36px; font-size: 0.78rem; font-weight: 400; color: var(--text-muted); }
 .gd-chart-head { display: flex; align-items: center; justify-content: center; gap: 0.45rem; font-size: 0.95rem; color: var(--dark); margin: 0.5rem 0 0.4rem; }
 
 /* desktop: comparison table left, the four team charts right, line movement full width below */
