@@ -129,7 +129,8 @@ def match_games(conn, start, end):
             if site is None:
                 logger.warning(f"Unknown fanmatch location {loc!r} for game {game_id}")
                 continue
-            conn.execute("UPDATE games SET site = ?, kp_game_id = ? WHERE game_id = ?", (site, kp_gid, game_id))
+            conn.execute("UPDATE games SET site = ?, kp_game_id = ?, site_source = 'kenpom' WHERE game_id = ?",
+                         (site, kp_gid, game_id))
             matched += 1
     return matched, len(games)
 
