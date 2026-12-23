@@ -1,6 +1,6 @@
 """Demo / test models: this-season models with varied settings (base, risk, market trust, bet
-types, slider style drawn from a fixed random seed), named after last season's models, and
-backfilled from BACKFILL_START. By default they belong to a non-login `demo` account; --user puts
+types, slider style drawn from a fixed random seed), named from this season's name pool
+(add_model_names.py; each name is claimed in modelNames, and released by --wipe), and backfilled from BACKFILL_START. By default they belong to a non-login `demo` account; --user puts
 them under a real account (to see My Models filled in). Every model made here has `is_demo = 1`,
 so --wipe removes all of them, whoever owns them. Test data only: not for prod.
 
@@ -8,8 +8,8 @@ so --wipe removes all of them, whoever owns them. Test data only: not for prod.
   venv/bin/python scripts/seed_demo_models.py --user noahchrist6 --n 2
   venv/bin/python scripts/seed_demo_models.py --wipe                # delete every demo model + picks
 
-Run from backend/. Back up master.db first. Legacy tables are only read. Skips names that
-already exist as demo models.
+Run from backend/. Back up master.db first. Skips names already used by
+a model or claimed by a user.
 """
 import argparse
 import os
@@ -18,6 +18,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from add_model_names import NAMES  # noqa: E402
 from app.engine import common  # noqa: E402
 from app.engine.backfill import backfill  # noqa: E402
 from app.engine.create import create  # noqa: E402
@@ -37,6 +38,8 @@ def wipe(conn):
     ids = [r[0] for r in conn.execute("SELECT id FROM models WHERE is_demo = 1")]
     if ids:
         marks = ",".join("?" * len(ids))
+        conn.execute(f"""UPDATE modelNames SET userId = NULL WHERE EXISTS (SELECT 1 FROM models m
+                         WHERE m.id IN ({marks}) AND m.name = modelName AND m.user_id = userId)""", ids)
         conn.execute(f"DELETE FROM model_picks WHERE model_id IN ({marks})", ids)
         conn.execute(f"DELETE FROM model_runs WHERE model_id IN ({marks})", ids)
         conn.execute(f"DELETE FROM model_evals WHERE model_id IN ({marks})", ids)
@@ -87,18 +90,19 @@ def main():
         return
     uid = user_id(conn, args.user)
     rng = random.Random(f"{args.rng_seed}:{args.user}")
-    taken = {r[0] for r in conn.execute("SELECT name FROM models WHERE is_demo = 1")}
-    names = [r[0] for r in conn.execute("""SELECT modelName FROM modelDetailsMM WHERE id != 999
-                                           AND modelName IS NOT NULL GROUP BY modelName ORDER BY min(id)""")]
-    names += [r[0] for r in conn.execute("SELECT modelName FROM modelNames ORDER BY modelName")]
-    names = [n for n in dict.fromkeys(names) if n not in taken]
-    if args.user != DEMO_USER:   # real users get names from the end, so demo runs keep last season's
-        names.reverse()
+    taken = {r[0].lower() for r in conn.execute(
+        "SELECT name FROM models UNION SELECT modelName FROM modelNames WHERE userId IS NOT NULL")}
+    names = [n for n in NAMES if n.lower() not in taken]
+    random.Random(f"names:{args.rng_seed}:{args.user}").shuffle(names)   # own rng: settings don't depend on names
+    if len(names) < args.n:
+        print(f"only {len(names)} unused names left in the pool")
     new_ids = []
     for name in names[:args.n]:
         settings, style = random_settings(rng)
         base = rng.choice(list(common.BASES))
         mid = create(conn, uid, name, base, settings, is_demo=True, seed=rng.randrange(2 ** 31))
+        conn.execute("UPDATE modelNames SET userId = ? WHERE modelName = ? AND userId IS NULL", (uid, name))
+        conn.commit()
         new_ids.append(mid)
         print(f"created {mid} '{name}' for {args.user}: {base}, {settings['risk']}, trust {settings['trust']}, "
               f"sliders {style}")
