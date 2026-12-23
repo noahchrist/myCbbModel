@@ -111,8 +111,9 @@ def _luma(hexcolor):
     return 0.299 * r + 0.587 * g + 0.114 * b
 
 
-def lifter_colors(settings, seed):
-    """A model's lifter colours (hair, weights, belt) + `accent` (its card's border / name colour),
+def lifter_colors(settings, seed, owner=None):
+    """A model's lifter colours (hair, weights, belt) + `accent` (its card's border / name colour) +
+    `character` (which lifter: one of common.CHARACTERS, or "press" = the logo's lifter for the owner's models),
     fixed by its settings + seed, like last season's slider colours. A hash, so the colours don't
     reveal the (owner-only) sliders. Three different palette colours from at least two families;
     the accent is the darkest non-grey, non-pale one (a pale border / name would wash out)."""
@@ -130,7 +131,13 @@ def lifter_colors(settings, seed):
             break
     hair, weights, belt = (p[0] for p in picks)
     accent = min(strong, key=_luma)
-    return {"hair": hair, "weights": weights, "belt": belt, "accent": accent}
+    character = ("press" if _reserved(owner) else common.CHARACTERS[h[-1] % len(common.CHARACTERS)])
+    return {"hair": hair, "weights": weights, "belt": belt, "accent": accent, "character": character}
+
+
+def _reserved(owner):
+    """owner = (username, role) of the model's owner, or None."""
+    return bool(owner) and (owner[1] == "admin" or (owner[0] or "").lower() in common.PRESS_USERS)
 
 
 def _labels(base, risk):
@@ -163,9 +170,10 @@ def _bankroll(rows):
     return _cumulative(rows, common.BANKROLL, "bankroll")
 
 
-def _model_out(m, rows):
+def _model_out(m, rows, user):
+    """One of `user`'s own models (callers check ownership)."""
     s = json.loads(m["settings"])
-    return {"bankroll": _bankroll(rows), "colors": lifter_colors(s, m["seed"]), "id": m["id"], "name": m["name"], "base": m["base"], **_labels(m["base"], s["risk"]),
+    return {"bankroll": _bankroll(rows), "colors": lifter_colors(s, m["seed"], (user.username, user.role)), "id": m["id"], "name": m["name"], "base": m["base"], **_labels(m["base"], s["risk"]),
             "created_at": m["created_at"], "settings": s,
             "stats": _stats(rows)}
 
@@ -214,7 +222,7 @@ def my_models(user: User = Depends(current_user)):
         out = []
         for m in ms:
             rows = conn.execute("SELECT * FROM model_picks WHERE model_id = ?", (m["id"],)).fetchall()
-            out.append(_model_out(m, rows))
+            out.append(_model_out(m, rows, user))
     finally:
         conn.close()
     limit = None if user.role == "admin" else common.MAX_MODELS_PER_USER
@@ -230,7 +238,7 @@ def all_models(user: User | None = Depends(optional_user)):
     picks last)."""
     conn = common.master(readonly=True)
     try:
-        ms = conn.execute("""SELECT m.*, u.username FROM models m JOIN users u ON u.id = m.user_id
+        ms = conn.execute("""SELECT m.*, u.username, u.role FROM models m JOIN users u ON u.id = m.user_id
                              WHERE m.status = 'active'""").fetchall()
         picks = defaultdict(list)
         for r in conn.execute("""SELECT p.* FROM model_picks p JOIN models m ON m.id = p.model_id
@@ -242,7 +250,7 @@ def all_models(user: User | None = Depends(optional_user)):
     out = []
     for m in ms:
         s = json.loads(m["settings"])
-        out.append({"id": m["id"], "name": m["name"], "owner": m["username"], "colors": lifter_colors(s, m["seed"]),
+        out.append({"id": m["id"], "name": m["name"], "owner": m["username"], "colors": lifter_colors(s, m["seed"], (m["username"], m["role"])),
                     "mine": user is not None and m["user_id"] == user.id,
                     "base": m["base"], **_labels(m["base"], s["risk"]),
                     "risk": s["risk"],
@@ -263,7 +271,7 @@ def model_detail(model_id: int, user: User = Depends(current_user)):
                             (model_id,)).fetchall()
     finally:
         conn.close()
-    out = _model_out(m, rows)
+    out = _model_out(m, rows, user)
     coefs = json.loads(m["coefs"])
     out["weights"] = [{"cat": c, "label": d["label"],
                        "learned": round(sum(coefs["spread"]["coef"][s] for s in d["tilt"] + d["model"]), 2),
@@ -309,7 +317,7 @@ def create_model(body: ModelIn, user: User = Depends(current_user)):
         # (the builder's preview shows how it would have done)
         m = conn.execute("SELECT * FROM models WHERE id = ?", (mid,)).fetchone()
         rows = conn.execute("SELECT * FROM model_picks WHERE model_id = ?", (mid,)).fetchall()
-        return _model_out(m, rows)
+        return _model_out(m, rows, user)
     finally:
         conn.close()
 

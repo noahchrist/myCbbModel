@@ -96,7 +96,7 @@ const CommunityPicks = ({ day, today, onDay, actions, children }: {
       {!error && !data && <p className="lp-empty">Loading picks…</p>}
       {data && data.picks.length === 0 && (
         <div className="lp-empty cp-empty">
-          <p>{day > data.today ? 'Picks are made the morning of the games.' : day === data.today ? 'No picks today.' : 'No picks on this day.'}</p>
+          <p>{day === data.today ? 'No picks today.' : 'No picks on this day.'}</p>
         </div>
       )}
       {data && data.picks.length > 0 && (

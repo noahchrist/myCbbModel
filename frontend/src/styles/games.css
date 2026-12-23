@@ -59,6 +59,90 @@
 .lp-scroll-cue:hover, .lp-scroll-cue:focus-visible { color: var(--lp-ink); outline: none; }
 @keyframes lp-bob { 50% { transform: translateY(5px); } }
 
+/* hero tagline (top) and community-picks ticker (bottom strip); both fade out as the scroll starts */
+.lp-tagline, .lp-ticker { animation: lp-fade-in 0.9s ease 1.4s both; }
+@keyframes lp-fade-in { from { opacity: 0; transform: translateY(8px); } }
+.lp-tagline {
+  position: absolute;
+  top: clamp(56px, 9vh, 96px);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0 20px;
+  text-align: center;
+  font-size: clamp(1.5rem, 3.4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--lp-ink);
+  opacity: calc(1 - var(--p, 0) * 3);
+  pointer-events: none;
+}
+/* one line on wide screens, two on phones */
+.lp-tagline-br { display: none; }
+.lp-ticker {
+  --tk-h: 46px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  height: var(--tk-h);
+  padding: 0 20px;
+  border: 0;
+  background: var(--dark);
+  color: #fff;
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+  opacity: calc(1 - var(--p, 0) * 3);
+}
+.lp-ticker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--secondary);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.lp-ticker-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: lp-pulse 1.6s ease-in-out infinite; }
+@keyframes lp-pulse { 50% { opacity: 0.35; } }
+.lp-ticker-item { display: flex; align-items: center; gap: 0.9rem; height: var(--tk-h); white-space: nowrap; }
+/* the pick itself stays unreadable (letters show through the blur): scroll into the app to see it */
+.lp-ticker-pick { filter: blur(3.5px); opacity: 0.9; user-select: none; }
+.lp-ticker-ev { color: #5BD68A; font-weight: 700; }
+
+/* wide screens: side-to-side ticker; the label stays put on the left, the picks slide under a faded edge */
+.lp-ticker.marquee { justify-content: flex-start; padding-right: 0; }
+.lp-ticker-track {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 60px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 60px), transparent);
+}
+.lp-ticker-run { display: flex; width: max-content; animation: lp-marquee linear infinite; }
+.lp-ticker-copy { display: flex; gap: 2.6rem; padding-right: 2.6rem; padding-left: 0.4rem; }
+.lp-ticker:hover .lp-ticker-run { animation-play-state: paused; }
+@keyframes lp-marquee { to { transform: translateX(-50%); } }
+
+/* phones: vertical roller. clip-path (not overflow) cuts only top and bottom, so the blur fades out at the sides */
+.lp-ticker-roll { height: var(--tk-h); clip-path: inset(0 -24px); }
+.lp-ticker-col { display: flex; flex-direction: column; transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1); }
+.lp-ticker-col.snap { transition: none; }
+.lp-ticker:hover .lp-ticker-ev, .lp-ticker:focus-visible .lp-ticker-ev { text-decoration: underline; }
+.lp-ticker:focus-visible { outline: 2px dashed var(--secondary); outline-offset: -4px; }
+
+/* the account avatar: fixed top right above both the hero and the docked bar (same box as .lp-bar-inner) */
+.lp-account-fixed { position: fixed; top: 0; left: 0; right: 0; z-index: 11; height: 56px; pointer-events: none; }
+.lp-account-fixed .lp-bar-inner { justify-content: flex-end; }
+.lp-account-fixed .lp-account, .lp-account-fixed .lp-account-btn { pointer-events: auto; }
+
 .lp-launch {
   position: relative;
   z-index: 1;
@@ -110,7 +194,6 @@
   margin: 0 auto;
   padding: 0 24px;
 }
-.lp-bar-right { display: flex; align-items: center; }
 .lp-bar-title {
   display: inline-flex;
   align-items: center;
@@ -274,11 +357,19 @@
   .lp-bar-inner { padding: 0 16px; }
   .lp-bar-title { gap: 0.45rem; font-size: 0.95rem; letter-spacing: 0.14em; }
   .lp-bar-logo, .lp-bar-logo img { width: 28px; height: 28px; }
+  .lp-tagline { top: clamp(72px, 13vh, 130px); }
+  .lp-tagline-br { display: inline; }
+  .lp-ticker { --tk-h: 42px; gap: 0.6rem; font-size: 0.78rem; padding: 0 12px; }
+  .lp-ticker-label { letter-spacing: 0.04em; gap: 0.4rem; }
+  .lp-ticker-item { gap: 0.55rem; }
+  .lp-ticker-pick { filter: blur(3px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal, .lp-card, .lp-card-content, .sp-switch-thumb { transition: none; }
   .lp-scroll-cue svg { animation: none; }
+  .lp-tagline, .lp-ticker, .lp-ticker-dot { animation: none; }
+  .lp-ticker-run { animation: none; }
 }
 
 .visually-hidden {

@@ -17,7 +17,6 @@
 .auth-modal h2 + .auth-note { margin: -0.75rem 0 1.25rem; text-align: left; }
 
 /* landing top bar: account button (components/auth/AccountButton.tsx) */
-.lp-bar-right { display: flex; align-items: center; gap: 0.75rem; }
 .lp-account { position: relative; }
 .lp-account-btn {
   display: block;
@@ -60,7 +59,6 @@
 }
 .lp-account-menu button:hover, .lp-account-menu button:focus-visible { background: var(--background); outline: none; }
 @media (max-width: 720px) {
-  .lp-bar-right { gap: 0.4rem; }
   .lp-account-btn { width: 32px; height: 32px; }
 }
 .auth-modal .link-btn { font: inherit; }

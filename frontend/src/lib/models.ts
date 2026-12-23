@@ -78,7 +78,7 @@ export interface Pick {
 }
 
 /** A model's lifter colours (hair, weights, belt), from its settings + seed. */
-export interface LifterColors { hair: string; weights: string; belt: string; accent: string }
+export interface LifterColors { hair: string; weights: string; belt: string; accent: string; character?: string }
 
 export interface ModelSummary {
   id: number;

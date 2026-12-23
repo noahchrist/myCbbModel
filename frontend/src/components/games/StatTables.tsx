@@ -60,14 +60,13 @@ export const CompareTable = ({ stats, away, home, awayName, homeName, awayLine =
   awayLine?: Line; homeLine?: Line;
 }) => {
   const [win, setWin] = useState<'season' | 'last10'>('season');
-  const v = (t: string) => <span className="kp-val">{t}</span>;
   const recRows: [string, (r: RecordBlock) => RecCell][] = [
-    ['record', r => ({ text: v(`${r.wins}–${r.losses}`) })],
-    ['vs. spread', r => ({ text: v(rec(r.ats.W, r.ats.L, r.ats.P)) })],
-    ['avg. margin', r => ({ text: v(fmtSigned(r.avg_margin)) })],
+    ['record', r => ranked(`${r.wins}–${r.losses}`, r.record_rank, 1)],
+    ['vs. spread', r => ranked(rec(r.ats.W, r.ats.L, r.ats.P), r.ats_rank, 1)],
+    ['avg. margin', r => ranked(fmtSigned(r.avg_margin), r.avg_margin_rank, 1)],
     ['avg. margin vs. spread', r => ranked(fmtSigned(r.avg_cover_margin), r.avg_cover_margin_rank, 1)],
-    ['vs. O/U', r => ({ text: v(rec(r.ou.O, r.ou.U, r.ou.P)) })],
-    ['avg. total', r => ({ text: v(fmtNum(r.avg_total)) })],
+    ['vs. O/U', r => ranked(rec(r.ou.O, r.ou.U, r.ou.P), r.ou_rank, 1)],
+    ['avg. total', r => ranked(fmtNum(r.avg_total), r.avg_total_rank, 1)],
     ['avg. total vs. O/U', r => ranked(fmtSigned(r.avg_total_vs_line), r.avg_total_vs_line_rank, 1)],
   ];
   const groups = [...new Set(stats.map(s => s.group))];

@@ -32,7 +32,7 @@ SHEET = {
 }
 # Logo colours for the gifs (same as logo.png; Lifter.tsx swaps H / P / B / A for a model's colours).
 LOGO = {'H': (216, 90, 48), 'P': (216, 90, 48), 'B': (216, 90, 48), 'A': (240, 140, 60),
-        'S': (235, 235, 235), 'K': (20, 20, 20), 'D': (60, 60, 60), 'G': (120, 120, 120)}
+        'S': (210, 165, 120), 'K': (20, 20, 20), 'D': (60, 60, 60), 'G': (120, 120, 120)}   # S = tan skin (sheets draw it light grey)
 
 # name: (sheet, sheet row, frame count, sequence of (frame, ms)); timings are first guesses, tune freely.
 CHARACTERS = {
