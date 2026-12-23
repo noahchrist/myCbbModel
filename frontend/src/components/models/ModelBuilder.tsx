@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getJSON, sendJSON } from '../../lib/api';
 import { formatDayShort } from '../../lib/time';
 import HelpTip from '../games/HelpTip';
 import type { BaseKey, Meta, ModelSummary, Preview, RiskKey, Settings } from '../../lib/models';
-import { pct, pts, record, signedPct, tone, units } from '../../lib/models';
+import { marketTrust, pct, pts, record, signedPct, tone, units } from '../../lib/models';
 
 const SLIDER_HELP: Record<string, string> = {
   offense: 'Adjusted offensive efficiency and effective FG%.',
@@ -33,8 +33,9 @@ const Curve = ({ data }: { data: Preview['curve'] }) => {
   );
 };
 
-/** Build a model: name, base, sliders, market trust, bet types, risk, with a live backtest on this season. */
-const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) => void; onCancel: () => void }) => {
+/** Build a model: name, training dataset, sliders, market trust, betting style, with a live backtest on this season.
+ *  The explanations live in the HelpTips (hidden for now), not on the page. */
+const ModelBuilder = ({ onCreated }: { onCreated: (m: ModelSummary) => void }) => {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [name, setName] = useState('');
@@ -65,7 +66,6 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
     return () => window.clearTimeout(timer.current);
   }, [base, settings]);
 
-  const risk = useMemo(() => meta?.risk.find(r => r.key === settings?.risk), [meta, settings]);
   if (error && !meta) return <p className="lp-empty">Couldn't load the builder ({error}).</p>;
   if (!meta || !settings) return <p className="lp-empty">Loading…</p>;
 
@@ -84,20 +84,26 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
 
   return (
     <div className="mp-builder">
+      <h2 className="mp-title">Build Your Model</h2>
       <div className="mp-build-main">
         <section className="mp-step">
-          <h4 className="mp-h">Name</h4>
+          <h4 className="mp-h">Name
+            <button className="mp-shuffle" onClick={rollNames} aria-label="Shuffle names" title="Shuffle names">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+              </svg>
+            </button>
+          </h4>
           <div className="mp-names">
             {names.map(n => (
               <button key={n} className={`sp-pill ${name === n ? 'on' : ''}`} onClick={() => setName(n)} aria-pressed={name === n}>{n}</button>
             ))}
-            <button className="sp-pill" onClick={rollNames}>More names</button>
           </div>
         </section>
 
         <section className="mp-step">
-          <h4 className="mp-h">Base model
-            <HelpTip label="Base model">
+          <h4 className="mp-h">Training Dataset
+            <HelpTip label="Training dataset">
               <p>What the model learns from. Last season's games use the KenPom numbers as they stood the morning of each game.
                 The 2011–18 seasons are a much bigger sample but mostly use end-of-season numbers, so Hybrid gives them a small share.
                 Old School gives them half, but learns only the efficiency ratings from them, as they stood each game day.</p>
@@ -113,39 +119,47 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
         </section>
 
         <section className="mp-step">
-          <h4 className="mp-h">What your model believes in
+          <h4 className="mp-h">Performance Sliders
             <HelpTip label="Sliders">
               <p>5 is neutral: the model as trained. Above 5 leans every prediction toward the team that is better in that category;
                 below 5 leans away from it. At 10, a one-standard-deviation edge in a category is worth about a point (more for offense and defense).</p>
+              {meta.categories.map(c => <p key={c.key}><b>{c.label}:</b> {SLIDER_HELP[c.key]}</p>)}
+              <p><b>Market Trust:</b> how close the model's chances stay to the line's. 5 is calibrated on past seasons; higher trusts the market more, lower backs the model more.</p>
             </HelpTip>
           </h4>
           <ul className="mp-sliders">
             {meta.categories.map(c => (
               <li key={c.key}>
-                <label htmlFor={`sl-${c.key}`}>{c.label}<span className="mp-dim">{SLIDER_HELP[c.key]}</span></label>
+                <label htmlFor={`sl-${c.key}`}>{c.label}</label>
                 <input id={`sl-${c.key}`} type="range" min={0} max={10} step={1} value={settings.sliders[c.key]}
                   onChange={(e) => setSlider(c.key, Number(e.target.value))} />
                 <output>{settings.sliders[c.key]}</output>
               </li>
             ))}
             <li className="mp-trust">
-              <label htmlFor="sl-trust">Confidence vs the market
-                <span className="mp-dim">How far the model's opinion moves its chance away from the line's. 5 = calibrated on past seasons; lower trusts the market more.</span></label>
-              <input id="sl-trust" type="range" min={0} max={10} step={1} value={settings.trust}
-                onChange={(e) => set({ trust: Number(e.target.value) })} />
-              <output>{settings.trust}</output>
+              <label htmlFor="sl-trust">Market Trust</label>
+              <input id="sl-trust" type="range" min={0} max={10} step={1} value={marketTrust(settings.trust)}
+                onChange={(e) => set({ trust: marketTrust(Number(e.target.value)) })} />
+              <output>{marketTrust(settings.trust)}</output>
             </li>
           </ul>
         </section>
 
         <section className="mp-step">
-          <h4 className="mp-h">Betting style</h4>
+          <h4 className="mp-h">Betting Style
+            <HelpTip label="Betting style">
+              {meta.risk.map(r => (
+                <p key={r.key}><b>{r.label}:</b> up to {r.max_picks} picks a day, EV of at least {pct(r.min_ev, 0)}, stakes at {r.kelly === 0.125 ? '⅛' : r.kelly === 0.25 ? '¼' : '½'} Kelly.</p>
+              ))}
+              <p>Stakes are capped at {meta.max_stake} units of a {meta.bankroll}-unit bankroll.</p>
+            </HelpTip>
+          </h4>
           <div className="mp-choices">
             {meta.risk.map(r => (
               <button key={r.key} className={`mp-choice ${settings.risk === r.key ? 'on' : ''}`} aria-pressed={settings.risk === r.key}
                 onClick={() => set({ risk: r.key as RiskKey })}>
                 <b>{r.label}</b>
-                <span>Up to {r.max_picks} picks a day, EV of at least {pct(r.min_ev, 0)}, stakes at {r.kelly === 0.125 ? '⅛' : r.kelly === 0.25 ? '¼' : '½'} Kelly</span>
+                <span>{r.blurb}</span>
               </button>
             ))}
           </div>
@@ -157,8 +171,10 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
           <HelpTip label="Backtest">
             <p>How these settings would have done from {formatDayShort(meta.picks_from)}, picking each morning at the consensus line.
               An estimate: your saved model trains on its own random 80% of the games, which moves predictions a few tenths of a point.</p>
+            <p>Settings are fixed once built, so a model's record stays honest. It starts 0-0 and makes its first picks the next morning.</p>
           </HelpTip>
         </h4>
+        <p className="mp-dim mp-preview-sub">Your model settings, backtested on this season's games.</p>
         {!preview ? <p className="mp-dim">Working…</p> : (
           <>
             <dl className="mp-tiles mp-tiles-sm">
@@ -166,20 +182,16 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
               <div><dt>Units</dt><dd className={tone(preview.units)}>{units(preview.units)}</dd></div>
               <div><dt>ROI</dt><dd className={tone(preview.roi)}>{pct(preview.roi)}</dd></div>
               <div><dt>CLV</dt><dd className={tone(preview.clv_pts)}>{preview.clv_pts === null ? '–' : `${pts(preview.clv_pts, 2)}`}</dd></div>
-              <div><dt>Picks / day</dt><dd>{preview.picks_per_day.toFixed(1)}</dd></div>
+              <div><dt>Daily Picks</dt><dd>{preview.picks_per_day.toFixed(1)}</dd></div>
               <div><dt>Avg EV</dt><dd>{signedPct(preview.avg_ev)}</dd></div>
             </dl>
             <Curve data={preview.curve} />
-            <p className="mp-dim mp-note">{preview.picks} picks over {preview.days} days; beat the closing line {pct(preview.beat_close, 0)} of the time.</p>
           </>
         )}
-        {risk && <p className="mp-dim mp-note">{risk.label}: stakes are capped at {meta.max_stake} units of a {meta.bankroll}-unit bankroll.</p>}
         {error && <p className="mp-error">{error}</p>}
         <div className="mp-build-row">
           <button className="mp-switch" onClick={save} disabled={busy || name.trim().length < 2}>{busy ? 'Building…' : `Build ${name || 'model'}`}</button>
-          <button className="sp-pill" onClick={onCancel}>Cancel</button>
         </div>
-        <p className="mp-dim mp-note">Settings are fixed once built, so its record stays honest. It starts 0-0 and makes its first picks the next morning.</p>
       </aside>
     </div>
   );

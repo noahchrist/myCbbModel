@@ -5,14 +5,14 @@ export type RiskKey = 'reserved' | 'moderate' | 'aggressive';
 
 export interface Settings {
   sliders: Record<string, number>;
-  trust: number;
+  trust: number;   // how far the model backs itself against the line; shown the other way round (marketTrust)
   risk: RiskKey;
 }
 
 export interface Meta {
   bases: { key: BaseKey; label: string; share: number; blurb: string; k_spread: number }[];
   categories: { key: string; label: string; stats: string[] }[];
-  risk: { key: RiskKey; label: string; kelly: number; min_ev: number; max_picks: number }[];
+  risk: { key: RiskKey; label: string; kelly: number; min_ev: number; max_picks: number; blurb: string }[];
   defaults: Settings;
   max_models: number;
   bankroll: number;
@@ -193,6 +193,9 @@ export const ordinal = (n: number) => {
   const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 };
+
+/** `Settings.trust` as the Market Trust slider shows it, and back: 10 = lean on the market most. */
+export const marketTrust = (t: number) => 10 - t;
 
 export const tone = (n: number | null | undefined) => (n === null || n === undefined || n === 0 ? '' : n > 0 ? 'pos' : 'neg');
 

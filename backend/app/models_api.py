@@ -210,7 +210,7 @@ def meta():
     finally:
         conn.close()
     return {
-        "bases": [{"key": k, **v, "k_spread": round(ks[k]["spread"], 4)} for k, v in common.BASES.items()],
+        "bases": [{"key": k, **v, "k_spread": round(ks[k]["spread"], 4)} for k, v in reversed(common.BASES.items())],  # oldest data first
         "categories": [{"key": k, "label": d["label"], "stats": d["tilt"] + d["model"]} for k, d in common.CATEGORIES.items()],
         "risk": [{"key": k, **v} for k, v in common.RISK.items()],
         "defaults": common.default_settings(), "max_models": common.MAX_MODELS_PER_USER,
@@ -222,7 +222,7 @@ def meta():
 def names():
     conn = common.master(readonly=True)
     try:
-        rows = conn.execute("SELECT modelName FROM modelNames WHERE userId IS NULL ORDER BY RANDOM() LIMIT 5").fetchall()
+        rows = conn.execute("SELECT modelName FROM modelNames WHERE userId IS NULL ORDER BY RANDOM() LIMIT 3").fetchall()
     finally:
         conn.close()
     return {"names": [r[0] for r in rows]}

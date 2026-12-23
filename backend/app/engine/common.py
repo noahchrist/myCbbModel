@@ -47,11 +47,11 @@ assert sorted(STAT_CATEGORY) == sorted(STATS), "every stat must be in exactly on
 # test). Hybrid's 20% share was a wash either way, so it kept `hist`.
 BASES = {
     "modern":     {"label": "Modern", "share": 1.0, "history": None,
-                   "blurb": "Last season only (point-in-time KenPom)."},
+                   "blurb": "Primarily trained on newer seasons"},
     "hybrid":     {"label": "Hybrid", "share": 0.8, "history": "hist",
-                   "blurb": "80% last season, 20% the 2011-18 seasons."},
+                   "blurb": "Balanced approach"},
     "oldschool":  {"label": "Old School", "share": 0.5, "history": "hist_pit",
-                   "blurb": "Half last season, half 2012-18 (efficiency ratings as of each game day)."},
+                   "blurb": "Primarily trained on older seasons"},
 }
 TRAIN_SOURCES = ("hist", "hist_pit", "kp2026")   # frozen for the season; kp2027 is for calibration / backtests
 RECENT_SOURCE = "kp2026"
@@ -60,9 +60,12 @@ RIDGE_ALPHA = 100.0
 
 # Risk presets: fraction of full Kelly, minimum EV, most picks a day (spreads + totals together).
 RISK = {
-    "reserved":   {"label": "Reserved", "kelly": 0.125, "min_ev": 0.03, "max_picks": 3},
-    "moderate":   {"label": "Moderate", "kelly": 0.25, "min_ev": 0.01, "max_picks": 4},
-    "aggressive": {"label": "Aggressive", "kelly": 0.5, "min_ev": 0.0, "max_picks": 5},
+    "reserved":   {"label": "Reserved", "kelly": 0.125, "min_ev": 0.03, "max_picks": 3,
+                   "blurb": "Higher EV threshold, lower stakes"},
+    "moderate":   {"label": "Moderate", "kelly": 0.25, "min_ev": 0.01, "max_picks": 4,
+                   "blurb": "Balanced EV threshold and stakes"},
+    "aggressive": {"label": "Aggressive", "kelly": 0.5, "min_ev": 0.0, "max_picks": 5,
+                   "blurb": "Lower EV threshold, higher stakes"},
 }
 # A model's archetype (shown on its card) = base x risk preset, all named after offenses:
 # newer systems for Modern, classic ones for Old School; patient -> up-tempo from Reserved to Aggressive.

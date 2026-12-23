@@ -6,7 +6,9 @@ import CommunityPicks from './CommunityPicks';
 import MyModels from './MyModels';
 import ModelBuilder from './ModelBuilder';
 import AllModels from './AllModels';
+import BuildPopup from './BuildPopup';
 import Popup from './Popup';
+import type { ModelSummary } from '../../lib/models';
 import '../../styles/models.css';
 
 /**
@@ -21,11 +23,12 @@ const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay:
   const [listKey, setListKey] = useState(0);   // reload the lists after a create / delete
   const [canCreate, setCanCreate] = useState<boolean | null>(null);   // from /models/mine (per-user model limit)
   const [limitNote, setLimitNote] = useState(false);
+  const [built, setBuilt] = useState<ModelSummary | null>(null);   // the model just built, for its pop-up
   const [firstDate, setFirstDate] = useState<string | null>(null);
   const { user, loading, openAuth } = useAuth();
 
   // logged out, or someone else logged in
-  useEffect(() => { setBuilding(false); setOpenIds([]); setFocusId(null); setCanCreate(null); }, [user?.id]);
+  useEffect(() => { setBuilding(false); setBuilt(null); setOpenIds([]); setFocusId(null); setCanCreate(null); }, [user?.id]);
 
   const toggle = (id: number) => {
     setFocusId(null);
@@ -37,20 +40,28 @@ const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay:
     requestAnimationFrame(() => setFocusId(id));   // again even if it was the last one focused
   };
 
+  // over the builder while it "trains", then over the page with the new model open; one element in both, so it isn't restarted
+  const popup = built && (
+    <BuildPopup key={built.id} model={built} onClose={() => setBuilt(null)}
+      onTrained={() => { setListKey(k => k + 1); setBuilding(false); openModel(built.id); }} />
+  );
+
   if (building && user) {
     return (
+      <>
       <div className="lp-panel mp mp-scope">
         <div className="sp-toolbar mp-toolbar">
           <button className="sp-pill" onClick={() => setBuilding(false)}>← Models</button>
-          <h2 className="mp-title">Build a model</h2>
         </div>
-        <ModelBuilder onCancel={() => setBuilding(false)}
-          onCreated={(m) => { setListKey(k => k + 1); setBuilding(false); openModel(m.id); }} />
+        <ModelBuilder onCreated={setBuilt} />
       </div>
+      {popup}
+      </>
     );
   }
 
   return (
+    <>
     <div className="lp-panel sp cp mp-scope">
       <div className="mp-daybar">
         <div className="sp-daynav">
@@ -97,6 +108,8 @@ const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay:
         <AllModels key={listKey} onOpen={openModel} />
       </section>
     </div>
+    {popup}
+    </>
   );
 };
 

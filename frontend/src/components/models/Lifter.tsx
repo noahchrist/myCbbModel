@@ -81,12 +81,34 @@ const build = (name: string): Built => {
 export const colorVars = (c: LifterColors) =>
   ({ '--mc-1': c.hair, '--mc-2': c.weights, '--mc-3': c.belt, '--mc-a': c.accent }) as CSSProperties;
 
+/** Which character, and its colour per key. */
+const look = (colors: LifterColors) => ({
+  name: colors.character && ALL[colors.character] ? colors.character : 'press',
+  fill: { ...FIXED, H: colors.hair, P: colors.weights, B: colors.belt } as Record<string, string>,
+});
+
+/** The character's first frame drawn one pixel at a time over `ms`, from the shoes up; a Lifter in its place
+ *  afterwards starts from the same frame. */
+export const LifterBuild = ({ colors, size, ms }: { colors: LifterColors; size: number; ms: number }) => {
+  const { name, fill } = look(colors);
+  const pixels = build(name).steps[0]
+    .flatMap(([x, y, w, c]) => Array.from({ length: w }, (_, i) => ({ x: x + i, y, c })))
+    .sort((a, b) => b.y - a.y || a.x - b.x);
+  return (
+    <svg className="lf" width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      {pixels.map(({ x, y, c }, i) => (
+        <rect key={`${x}-${y}`} className="lf-px" x={x} y={y} width={1} height={1} fill={fill[c]}
+          style={{ animationDelay: `${Math.round(((i + 1) / pixels.length) * ms)}ms` }} />
+      ))}
+    </svg>
+  );
+};
+
 const Lifter = ({ colors, size = 40, offset = 0, className = '' }: {
   colors: LifterColors; size?: number; offset?: number; className?: string;
 }) => {
-  const name = colors.character && ALL[colors.character] ? colors.character : 'press';
+  const { name, fill } = look(colors);
   const { steps, total } = build(name);
-  const fill: Record<string, string> = { ...FIXED, H: colors.hair, P: colors.weights, B: colors.belt };
   const style = { '--lf-delay': `${-(offset % total)}ms`, '--lf-dur': `${total}ms` } as CSSProperties;
   return (
     <svg className={`lf ${className}`} width={size} height={size} viewBox="0 0 16 16"

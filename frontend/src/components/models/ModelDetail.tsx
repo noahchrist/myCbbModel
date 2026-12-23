@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch, getJSON } from '../../lib/api';
 import type { ModelDetail as Detail } from '../../lib/models';
+import { marketTrust } from '../../lib/models';
 import PickCard from './PickCard';
 import StatTiles from './StatTiles';
 import BankrollChart from './BankrollChart';
@@ -43,7 +44,7 @@ const ModelDetail = ({ id, day, onDeleted }: { id: number; day: string; onDelete
           ? <ul className="pk-list">{picks.map(p => (
               <PickCard key={p.id} p={p} open={openPick === p.id} onToggle={() => setOpenPick(openPick === p.id ? null : p.id)} />
             ))}</ul>
-          : <p className="mp-dim mp-nopicks">{m.picks.length === 0 ? 'No picks yet. It makes its first ones the morning after it was built.' : day === m.today ? 'No picks today.' : 'No picks on this day.'}</p>}
+          : <p className="mp-dim mp-nopicks">{day === m.today ? 'No picks today.' : 'No picks on this day.'}</p>}
       </section>
 
       <section>
@@ -72,10 +73,10 @@ const ModelDetail = ({ id, day, onDeleted }: { id: number; day: string; onDelete
               <span className="mp-dim">{m.settings.sliders[w.cat]}</span>
             </li>
           ))}
-          <li><span>Market trust</span><span className="mp-slider-read"><span style={{ width: `${m.settings.trust * 10}%` }} /></span><span className="mp-dim">{m.settings.trust}</span></li>
+          <li><span>Market trust</span><span className="mp-slider-read"><span style={{ width: `${marketTrust(m.settings.trust) * 10}%` }} /></span><span className="mp-dim">{marketTrust(m.settings.trust)}</span></li>
         </ul>
         <dl className="mp-style">
-          <div><dt>Base model</dt><dd>{m.base_label}</dd></div>
+          <div><dt>Training dataset</dt><dd>{m.base_label}</dd></div>
           <div><dt>Betting style</dt><dd>{m.risk_label}</dd></div>
         </dl>
         <div className="mp-build-row mp-delete-row">
