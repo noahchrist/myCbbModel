@@ -18,6 +18,7 @@ from statistics import mean, median
 from zoneinfo import ZoneInfo
 
 from .paths import COLLECT_DB_PATH
+from .team_names import display_name
 
 CENTRAL = ZoneInfo("America/Chicago")
 TS = "%Y-%m-%dT%H:%M:%SZ"
@@ -298,7 +299,7 @@ def _ap_at(polls, ts):
 
 def _team_name(kp, kpid, fallback):
     t = kp.get(kpid) if kpid is not None else None
-    return t["team"] if t and t.get("team") else fallback
+    return display_name(kpid, t["team"] if t and t.get("team") else fallback)
 
 
 def _status(g, now_ts):

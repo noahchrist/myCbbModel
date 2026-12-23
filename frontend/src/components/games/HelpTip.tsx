@@ -1,10 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
+/** Off since 2026-12-22: the "?" buttons took up too much space. true brings them all back. */
+const SHOW_HELP_TIPS: boolean = false;
+
+type Props = { label: string; children: React.ReactNode };
+
+const HelpTip = (props: Props) => (SHOW_HELP_TIPS ? <Tip {...props} /> : null);
+
 /**
  * A small "?" next to a heading. With a mouse, hovering (or keyboard focus) shows the text; on touch,
  * tapping toggles it. A tap or click elsewhere, or Escape, closes it.
  */
-const HelpTip = ({ label, children }: { label: string; children: React.ReactNode }) => {
+const Tip = ({ label, children }: Props) => {
   const [open, setOpen] = useState(false);   // pinned open by a click / tap
   const [hover, setHover] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);

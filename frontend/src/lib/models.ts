@@ -57,6 +57,7 @@ export interface Pick {
   bet_type: 'spread' | 'total';
   side: 'home' | 'away' | 'over' | 'under';
   pick: string;
+  pick_short: string; // no mascot (phones, tablets)
   line: number;
   price: number;
   market_prob: number;
@@ -92,6 +93,7 @@ export interface ModelSummary {
   risk_label: string;
   archetype: string;
   stats: Stats;
+  by_day: Record<string, { n: number; wins: number; losses: number }>; // picks made each day and how they did
 }
 
 export interface ModelDetail extends ModelSummary {
@@ -135,10 +137,13 @@ export interface CommunityPick {
   bet_type: 'spread' | 'total';
   side: 'home' | 'away' | 'over' | 'under';
   pick: string;
+  pick_short: string;
   line: number;
   price: number;
   home_team: string;
   away_team: string;
+  home_short: string;
+  away_short: string;
   commence_time: string;
   home_score: number | null;
   away_score: number | null;
@@ -188,9 +193,6 @@ export const ordinal = (n: number) => {
   const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 };
-
-/** Implied probability (with the book's margin) of an American price. */
-export const impliedProb = (price: number) => (price > 0 ? 100 / (price + 100) : -price / (-price + 100));
 
 export const tone = (n: number | null | undefined) => (n === null || n === undefined || n === 0 ? '' : n > 0 ? 'pos' : 'neg');
 

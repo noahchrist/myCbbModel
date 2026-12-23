@@ -583,7 +583,7 @@
 .sp-hero-score { font-weight: 700; font-variant-numeric: tabular-nums; }
 .sp-hero-line { color: var(--text-secondary); font-size: 0.8em; font-variant-numeric: tabular-nums; }
 .sp-hero-line.hit, .sp-hero-ou.hit { color: var(--success); } /* final: the cover / the total that hit */
-.t-short { display: none; } /* phones swap in the short total, "o151.5" */
+.t-short { display: none; } /* phones and tablets swap in the short total, "o151.5", and names without mascots (picks) */
 .sp-hero-at { color: var(--text-muted); font-size: 0.8em; }
 @keyframes sp-hero-in { from { opacity: 0; transform: translateY(6px) scale(0.97); transform-origin: left center; } }
 
@@ -618,7 +618,7 @@
 }
 .sp-team { display: contents; }
 .sp-who { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
-.sp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-name { min-width: 0; line-height: 1.25; overflow-wrap: break-word; } /* wraps when it has to, never cut off */
 .sp-at { color: rgba(9, 37, 62, 0.6); }
 .sp-score { text-align: right; font-variant-numeric: tabular-nums; color: rgba(9, 37, 62, 0.8); }
 .sp-mval { grid-column: 4; justify-self: end; white-space: nowrap; font-size: 0.88rem; font-variant-numeric: tabular-nums; color: rgba(9, 37, 62, 0.75); }
@@ -650,6 +650,13 @@
 .sp-detail .gd { margin: 0 1.25rem; padding-left: 0; padding-right: 0; }
 @keyframes sp-open { from { opacity: 0; transform: translateY(-8px); } }
 
+/* narrowest phones: room for the longest single words (Massachusetts) beside a rank and a 3-digit score */
+@media (max-width: 374px) { .sp-teams { column-gap: 0.45rem; } .sp-who { gap: 0.35rem; } }
+
+@media (max-width: 1024px) {
+  .t-long { display: none; }
+  .t-short { display: inline; }
+}
 @media (max-width: 768px) {
   .sp-toolbar { flex-direction: column; align-items: stretch; }
   .sp-daynav { justify-content: space-between; }
@@ -661,8 +668,6 @@
   .sp-games { grid-template-columns: minmax(0, 1fr); }
   .sp-main.sp-game:not(.sp-main-open) { padding: 0.6rem 0.6rem 0.75rem; }
   .sp-mval { font-size: 0.85rem; }
-  .t-long { display: none; }
-  .t-short { display: inline; }
   /* the opened title keeps a readable size: teams and scores only */
   .sp-hero-time, .sp-hero-sep, .sp-hero-line, .sp-hero-ou { display: none; }
   .lp-panel.sp { padding-left: 10px; padding-right: 10px; }

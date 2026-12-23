@@ -179,7 +179,7 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
           <button className="mp-switch" onClick={save} disabled={busy || name.trim().length < 2}>{busy ? 'Building…' : `Build ${name || 'model'}`}</button>
           <button className="sp-pill" onClick={onCancel}>Cancel</button>
         </div>
-        <p className="mp-dim mp-note">Settings are fixed once built, so its record stays honest. Building fills in the picks it would have made since {formatDayShort(meta.picks_from)}.</p>
+        <p className="mp-dim mp-note">Settings are fixed once built, so its record stays honest. It starts 0-0 and makes its first picks the next morning.</p>
       </aside>
     </div>
   );

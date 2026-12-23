@@ -19,6 +19,7 @@ from .auth import User, current_user, optional_user
 from .engine import common, preview as pv, pricing
 from .engine.create import clean_settings, create
 from .engine.store import calibration
+from .team_names import display_name
 
 router = APIRouter()
 COMMUNITY_MIN_EV = 0.0   # a pick is a community pick when the all-model average EV is above this
@@ -54,10 +55,12 @@ def _stats(rows):
     }
 
 
-def _pick_text(r):
+def _pick_text(r, short=False):
+    """"Texas A&M Aggies +7.5" / "Over 141.5"; `short` drops the mascot (phones, tablets)."""
     if r["bet_type"] == "total":
         return f"{'Over' if r['side'] == 'over' else 'Under'} {r['line']:g}"
     team = r["home_team"] if r["side"] == "home" else r["away_team"]
+    team = short_name(team) if short else team
     return f"{team} {'+' if r['line'] > 0 else ''}{r['line']:g}" if r["line"] else f"{team} PK"
 
 
@@ -65,12 +68,13 @@ _SHORT = {}
 
 
 def short_name(team):
-    """School name without the mascot ("St. John's Red Storm" -> "St. John's"), from teamsMaster."""
+    """School name without the mascot ("St. John's Red Storm" -> "St. John's"), from teamsMaster, shortened by team_names."""
     if not _SHORT:
         conn = common.master(readonly=True)
         try:
-            _SHORT.update(conn.execute("SELECT theoddsTeamName, teamName FROM teamsMaster "
-                                       "WHERE theoddsTeamName IS NOT NULL AND teamName IS NOT NULL").fetchall())
+            _SHORT.update((full, display_name(kpid, name)) for full, name, kpid in conn.execute(
+                "SELECT theoddsTeamName, teamName, kpid FROM teamsMaster "
+                "WHERE theoddsTeamName IS NOT NULL AND teamName IS NOT NULL"))
         finally:
             conn.close()
     return _SHORT.get(team) or team
@@ -80,7 +84,7 @@ def _pick_out(r):
     return {"home_short": short_name(r["home_team"]), "away_short": short_name(r["away_team"]),
         "id": r["id"], "game_id": r["game_id"], "pick_day": r["pick_day"], "commence_time": r["commence_time"],
         "home_team": r["home_team"], "away_team": r["away_team"], "bet_type": r["bet_type"], "side": r["side"],
-        "pick": _pick_text(r), "line": r["line"], "price": r["price"], "market_prob": r["market_prob"],
+        "pick": _pick_text(r), "pick_short": _pick_text(r, short=True), "line": r["line"], "price": r["price"], "market_prob": r["market_prob"],
         "model_value": r["model_value"], "model_prob": r["model_prob"], "edge": r["edge"], "ev": r["ev"],
         "stake": r["stake"], "explain": json.loads(r["explain"] or "[]"), "close_line": r["close_line"],
         "close_price": r["close_price"], "clv_pts": r["clv_pts"], "clv_prob": r["clv_prob"],
@@ -170,12 +174,23 @@ def _bankroll(rows):
     return _cumulative(rows, common.BANKROLL, "bankroll")
 
 
+def _by_day(rows):
+    """{day: {n, wins, losses}}: how many picks a model made each day and how they did (its collapsed card)."""
+    out = {}
+    for r in rows:
+        d = out.setdefault(r["pick_day"], {"n": 0, "wins": 0, "losses": 0})
+        d["n"] += 1
+        if r["result"] in ("win", "loss"):
+            d["wins" if r["result"] == "win" else "losses"] += 1
+    return out
+
+
 def _model_out(m, rows, user):
     """One of `user`'s own models (callers check ownership)."""
     s = json.loads(m["settings"])
     return {"bankroll": _bankroll(rows), "colors": lifter_colors(s, m["seed"], (user.username, user.role)), "id": m["id"], "name": m["name"], "base": m["base"], **_labels(m["base"], s["risk"]),
             "created_at": m["created_at"], "settings": s,
-            "stats": _stats(rows)}
+            "stats": _stats(rows), "by_day": _by_day(rows)}
 
 
 def _owned(conn, model_id, user):
@@ -388,7 +403,9 @@ def _community(rows, evals):
         first_r = g[0]
         picks.append({
             "key": f"{gid}|{bt}|{side}", "game_id": gid, "bet_type": bt, "side": side,
-            "pick": _pick_text({**dict(first_r), "line": line}), "line": line, "price": price,
+            "pick": _pick_text({**dict(first_r), "line": line}),
+            "pick_short": _pick_text({**dict(first_r), "line": line}, short=True), "line": line, "price": price,
+            "home_short": short_name(first_r["home_team"]), "away_short": short_name(first_r["away_team"]),
             "home_team": first_r["home_team"], "away_team": first_r["away_team"],
             "commence_time": first_r["commence_time"],
             "home_score": first_r["home_score"], "away_score": first_r["away_score"],

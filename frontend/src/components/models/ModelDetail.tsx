@@ -1,23 +1,18 @@
 import { useEffect, useState } from 'react';
 import { apiFetch, getJSON } from '../../lib/api';
-import { addDays } from '../../lib/time';
-import { DayPicker } from '../games/SlatePanel';
 import type { ModelDetail as Detail } from '../../lib/models';
 import PickCard from './PickCard';
 import StatTiles from './StatTiles';
-import Lifter, { colorVars } from './Lifter';
 import BankrollChart from './BankrollChart';
 import Popup from './Popup';
 
-/** One of the user's models, in its colours. Top to bottom: name + day picker (the panel's shared day,
- *  so it moves with the Games / Community day), that day's picks (best EV first, tap to open), season
- *  stats, bankroll chart, settings with its base model and betting style. */
-const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
-  id: number; day: string; today: string; onDay: (d: string) => void; onDeleted: () => void;
-}) => {
+/** The opened part of one of the user's models (MyModels): the day's picks (best EV first, tap to open), season
+ *  stats, bankroll chart, and its settings with Delete, folded away. */
+const ModelDetail = ({ id, day, onDeleted }: { id: number; day: string; onDeleted: () => void }) => {
   const [m, setM] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [openPick, setOpenPick] = useState<number | null>(null);
 
   useEffect(() => setOpenPick(null), [day]);
@@ -34,7 +29,6 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
   if (!m) return <p className="lp-empty">Loading model…</p>;
 
   const picks = m.picks.filter(p => p.pick_day === day).sort((a, b) => b.ev - a.ev);
-  const first = m.picks.length ? m.picks.reduce((a, p) => (p.pick_day < a ? p.pick_day : a), m.picks[0].pick_day) : null;
   const n = picks.length;
   const del = async () => {
     const r = await apiFetch(`/models/${id}`, { method: 'DELETE' });
@@ -42,30 +36,14 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
   };
 
   return (
-    <div className="mp-detail mc-themed" style={colorVars(m.colors)}>
-      <header className="mp-detail-head">
-        <div className="mp-detail-title">
-          <h3 className="mp-detail-name">{m.name}</h3>
-          <Lifter colors={m.colors} size={48} offset={m.id * 337} />
-        </div>
-        <div className="sp-daynav mp-daynav">
-          <button className="sp-icon" onClick={() => onDay(addDays(day, -1))} aria-label="Previous day">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
-          </button>
-          <DayPicker day={day} today={today} min={first} onPick={onDay} />
-          <button className="sp-icon" onClick={() => onDay(addDays(day, 1))} aria-label="Next day">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
-          </button>
-        </div>
-      </header>
-
+    <div className="mp-detail">
       <section>
         <h4 className="mp-h">Picks</h4>
         {n > 0
-          ? <ul className="mp-pick-grid">{picks.map(p => (
+          ? <ul className="pk-list">{picks.map(p => (
               <PickCard key={p.id} p={p} open={openPick === p.id} onToggle={() => setOpenPick(openPick === p.id ? null : p.id)} />
             ))}</ul>
-          : <p className="mp-dim mp-nopicks">{day === m.today ? 'No picks today.' : 'No picks on this day.'}</p>}
+          : <p className="mp-dim mp-nopicks">{m.picks.length === 0 ? 'No picks yet. It makes its first ones the morning after it was built.' : day === m.today ? 'No picks today.' : 'No picks on this day.'}</p>}
       </section>
 
       <section>
@@ -75,11 +53,15 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
 
       <section>
         <h4 className="mp-h">Bankroll</h4>
-        <BankrollChart series={m.bankroll} height={220} xCount={6} />
+        <BankrollChart series={m.bankroll} height={190} xCount={5} />
       </section>
 
       <section>
-        <h4 className="mp-h">Settings</h4>
+        <button className="mp-h mp-fold" onClick={() => setShowSettings(!showSettings)} aria-expanded={showSettings}>
+          Model Settings
+          <span className="sp-chevron" aria-hidden><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" /></svg></span>
+        </button>
+        {showSettings && <>
         <ul className="mp-settings">
           {m.weights.map(w => (
             <li key={w.cat}>
@@ -99,6 +81,7 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
         <div className="mp-build-row mp-delete-row">
           <button className="mp-btn-danger" onClick={() => setConfirm(true)}>Delete Model</button>
         </div>
+        </>}
         {confirm && (
           <Popup label={`Delete ${m.name}`} onClose={() => setConfirm(false)}>
             <p className="mp-popup-msg">Are you sure you want to delete {m.name}? This action cannot be undone.</p>
@@ -109,7 +92,6 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
           </Popup>
         )}
       </section>
-
     </div>
   );
 };
