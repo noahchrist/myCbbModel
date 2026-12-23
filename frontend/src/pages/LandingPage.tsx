@@ -4,6 +4,7 @@ import { todayCentral } from '../lib/time';
 import SlatePanel from '../components/games/SlatePanel';
 import ModelsPanel from '../components/models/ModelsPanel';
 import AccountButton from '../components/auth/AccountButton';
+import HeroTicker from '../components/HeroTicker';
 
 // three.js is large: load it only on this page.
 const WeightroomHero = lazy(() => import('../components/WeightroomHero'));
@@ -281,11 +282,12 @@ const LandingPage = () => {
   };
 
   // The scroll cue glides down slowly (not the browser's quick smooth scroll) so the voxels visibly break apart.
-  // The scroll cue glides down slowly (not the browser's quick smooth scroll) so the voxels visibly break apart.
   const scrollDown = () => {
     const el = sectionRef.current;
     if (el) glideTo(window.scrollY + el.getBoundingClientRect().top, 2200, (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2));
   };
+  // The hero's community-picks ticker: bring the Models card to the front and glide down to it.
+  const openPicks = () => { setTab('models'); scrollDown(); };
   // After a swap deep in a long list, bring the top of the stack (the new front card) into view.
   const onSwap = (t: Tab) => {
     setTab(t);
@@ -300,7 +302,7 @@ const LandingPage = () => {
       <div className="lp-hero" ref={heroRef}>
         <div className="lp-hero-stage">
           <Suspense fallback={<div className="hero-fallback" />}>
-            <WeightroomHero height="100dvh" scatter={scatter} background="transparent">
+            <WeightroomHero height="100dvh" scatter={scatter} background="transparent" overlayOffset="calc(46px + clamp(10px, 2.5vh, 24px))">
               <button className="lp-scroll-cue" onClick={scrollDown} aria-label="Scroll to games and models">
                 <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 6l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
               </button>
@@ -308,6 +310,8 @@ const LandingPage = () => {
           </Suspense>
         </div>
         <div className="lp-hero-edges" aria-hidden="true" />
+        <p className="lp-tagline">Train your model.<br className="lp-tagline-br" /> Beat the book.</p>
+        <HeroTicker today={today} onOpen={openPicks} />
       </div>
 
       <header className="lp-bar" aria-hidden={!docked} inert={!docked}>
@@ -319,11 +323,12 @@ const LandingPage = () => {
             </picture>
             <span>weightroom.io</span>
           </button>
-          <div className="lp-bar-right">
-            <AccountButton />
-          </div>
         </div>
       </header>
+      {/* The account avatar stays in the top right the whole time: over the hero, then on the docked bar. */}
+      <div className="lp-account-fixed">
+        <div className="lp-bar-inner"><AccountButton /></div>
+      </div>
 
       <section className="lp-launch" ref={sectionRef} aria-label="Games and models">
         <div className="lp-inner">

@@ -65,11 +65,7 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
           ? <ul className="mp-pick-grid">{picks.map(p => (
               <PickCard key={p.id} p={p} open={openPick === p.id} onToggle={() => setOpenPick(openPick === p.id ? null : p.id)} />
             ))}</ul>
-          : <p className="mp-dim mp-nopicks">{day > m.today
-              ? 'Picks are made the morning of the games, around 6 AM Central.'
-              : day === m.today
-                ? 'No picks today. Picks are made each morning around 6 AM Central, only when the edge is worth a bet.'
-                : first !== null && day < first ? 'This model has no picks before this day.' : 'No picks on this day.'}</p>}
+          : <p className="mp-dim mp-nopicks">{day === m.today ? 'No picks today.' : 'No picks on this day.'}</p>}
       </section>
 
       <section>

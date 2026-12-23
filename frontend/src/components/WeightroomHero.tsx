@@ -365,7 +365,9 @@ export default function WeightroomHero({
       cam.aspect = w / h;
       // Pull back on tall/narrow screens so most of the ring width stays in frame (capped so the lifter stays big).
       const halfW = 19, tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-      const dist = Math.min(78, Math.max(54, halfW / (tanV * cam.aspect)));
+      const dist = Math.min(cam.aspect < 0.8 ? 84 : 78, Math.max(54, halfW / (tanV * cam.aspect)));
+      // On tall / narrow screens (phones) the ring also shrinks a little, so more of it fits across the screen.
+      ringGroup.scale.setScalar(Math.min(1, Math.max(0.75, 0.55 + 0.45 * cam.aspect)));
       cam.position.set(0, LOOK_Y + 1.2, dist);
       fog.near = dist + 4; fog.far = dist + 58;   // starts just behind the lifter, so only the far side of the ring fades
       cam.lookAt(0, LOOK_Y, 0);
