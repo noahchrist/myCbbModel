@@ -450,7 +450,7 @@ _LEAGUE = {}  # season -> (number of finals, rows); closing lines of finished ga
 
 
 def _league_results(conn, season):
-    """[(tip, home_kpid, away_kpid, home cover margin, total vs line)] for every final this season, oldest
+    """[(tip, home_kpid, away_kpid, home cover margin, total vs line, home margin, total)] for every final this season, oldest
     first, against the same consensus closing line as the team records. Cached until a new final lands."""
     n = conn.execute("SELECT COUNT(*) FROM games WHERE season = ? AND is_completed = 1 AND home_score IS NOT NULL",
                      (season,)).fetchone()[0]
@@ -468,34 +468,42 @@ def _league_results(conn, season):
         margin, total = g["home_score"] - g["away_score"], g["home_score"] + g["away_score"]
         rows.append((g["commence_time_utc"], g["home_kpid"], g["away_kpid"],
                      None if cons["spread"] is None else margin + cons["spread"],
-                     None if cons["total"] is None else total - cons["total"]))
+                     None if cons["total"] is None else total - cons["total"], margin, total))
     _LEAGUE[season] = (n, rows)
     return rows
 
 
 def _betting_ranks(conn, season, before_ts):
-    """Every team's average margin vs the spread and total vs the line, season-to-date and over its own last
-    10 games, before `before_ts`, ranked across the league like the KenPom stats.
-    -> ({window: {"cover": {kpid: (rank, pct)}, "over": {...}}}, number of teams ranked)."""
+    """Every team's results, season-to-date and over its own last 10 games, before `before_ts`, ranked across
+    the league like the KenPom stats (ties share a rank: 1, 2, 2, 4): win %, cover % and over % (pushes left
+    out), average margin, average margin vs the spread, average total and average total vs the line.
+    -> ({window: {key: {kpid: (rank, pct)}}}, number of teams ranked)."""
     per = {}
-    for tip, home, away, cover, over in _league_results(conn, season):
+    for tip, home, away, cover, over, margin, total in _league_results(conn, season):
         if tip >= before_ts:
             break
         if home is not None:
-            per.setdefault(home, []).append((cover, over))
+            per.setdefault(home, []).append((cover, over, margin, total))
         if away is not None:
-            per.setdefault(away, []).append((None if cover is None else -cover, over))
+            per.setdefault(away, []).append((None if cover is None else -cover, over, -margin, total))
 
     def avg(xs):
         xs = [x for x in xs if x is not None]
         return mean(xs) if xs else None
 
+    def share(xs):
+        """Fraction of the decided games (non-zero) that went the team's way; None if none were decided."""
+        xs = [x for x in xs if x]
+        return sum(x > 0 for x in xs) / len(xs) if xs else None
+
+    stats = {  # key -> (summary of a team's list of games, i = which field); #1 = highest
+        "record": (share, 2), "ats": (share, 0), "margin": (avg, 2), "cover": (avg, 0),
+        "ou": (share, 1), "total": (avg, 3), "over": (avg, 1),
+    }
     out = {}
     for window, pick in (("season", lambda l: l), ("last10", lambda l: l[-N_RECENT:])):
-        out[window] = {
-            "cover": _rank_pct({k: avg(c for c, _ in pick(l)) for k, l in per.items()}, 1),  # higher = covers more
-            "over": _rank_pct({k: avg(o for _, o in pick(l)) for k, l in per.items()}, 1),   # #1 = most over
-        }
+        out[window] = {key: _rank_pct({k: f(g[i] for g in pick(l)) for k, l in per.items()}, 1)
+                       for key, (f, i) in stats.items()}
     return out, len(per)
 
 
@@ -549,7 +557,9 @@ def get_pregame(game_id):
                           "adjD_pct": d[kpid][1], "adjD_rank": d[kpid][0]})
         records = _records(entries)
         for window, block in records.items():
-            for key, field in (("cover", "avg_cover_margin_rank"), ("over", "avg_total_vs_line_rank")):
+            for key, field in (("record", "record_rank"), ("ats", "ats_rank"), ("margin", "avg_margin_rank"),
+                               ("cover", "avg_cover_margin_rank"), ("ou", "ou_rank"), ("total", "avg_total_rank"),
+                               ("over", "avg_total_vs_line_rank")):
                 rp = bet_ranks[window][key].get(kpid)
                 block[field] = None if rp is None else {"rank": rp[0], "pct": rp[1]}
         teams[s] = {"recent": entries[-N_RECENT:], "records": records}

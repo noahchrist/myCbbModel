@@ -79,6 +79,8 @@ export interface LogEntry {
   adjD_rank?: number;
 }
 
+export type LeagueRank = { rank: number; pct: number };
+
 export interface RecordBlock {
   games: number;
   wins: number;
@@ -91,9 +93,15 @@ export interface RecordBlock {
   avg_opp_pts: number | null;
   avg_total: number | null;
   avg_total_vs_line: number | null;
-  // league rank (1 = best cover margin / most over) and percentile, over the same window
-  avg_cover_margin_rank: { rank: number; pct: number } | null;
-  avg_total_vs_line_rank: { rank: number; pct: number } | null;
+  // league rank and percentile over the same window (1 = best record / cover % / margin, most overs / highest
+  // totals; ties share a rank)
+  record_rank: LeagueRank | null;
+  ats_rank: LeagueRank | null;
+  avg_margin_rank: LeagueRank | null;
+  avg_cover_margin_rank: LeagueRank | null;
+  ou_rank: LeagueRank | null;
+  avg_total_rank: LeagueRank | null;
+  avg_total_vs_line_rank: LeagueRank | null;
 }
 
 export interface TeamAnalysis {
