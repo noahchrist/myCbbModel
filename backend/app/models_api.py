@@ -369,8 +369,11 @@ def preview(body: PreviewIn, user: User = Depends(current_user)):
 def delete_model(model_id: int, user: User = Depends(current_user)):
     conn = common.master()
     try:
-        _owned(conn, model_id, user)
+        m = _owned(conn, model_id, user)
         conn.execute("UPDATE models SET status = 'deleted' WHERE id = ?", (model_id,))
+        # back on offer, unless another active model (anyone's) still has it
+        conn.execute("""UPDATE modelNames SET userId = NULL WHERE modelName = ? AND NOT EXISTS
+                        (SELECT 1 FROM models WHERE name = ? AND status = 'active')""", (m["name"], m["name"]))
         conn.commit()
     finally:
         conn.close()
