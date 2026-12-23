@@ -4,6 +4,11 @@ on:
   push:
     branches: [ "main" ]
 
+# Two pushes in a row deploy one after the other, never at once.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -12,36 +17,57 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    # The site is built here, not on the server: the build needs more memory than the server has
+    # free, and a failed build stops the deploy before anything on the server changes.
+    - name: Install Node
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Build the site
+      working-directory: frontend
+      run: |
+        npm ci
+        npm run build
+        test -s dist/index.html
+
     - name: Install SSH key
       uses: webfactory/ssh-agent@v0.7.0
       with:
         ssh-private-key: ${{ secrets.SSH_KEY }}
 
-    - name: Deploy to Lightsail
+    - name: Upload the built site to a staging folder
+      run: |
+        rsync -az --delete -e "ssh -o StrictHostKeyChecking=no" frontend/dist/ \
+          ${{ secrets.LIGHTSAIL_USER }}@${{ secrets.LIGHTSAIL_HOST }}:site-staging/
+
+    - name: Update the API, then publish the site
       run: |
         ssh -o StrictHostKeyChecking=no ${{ secrets.LIGHTSAIL_USER }}@${{ secrets.LIGHTSAIL_HOST }} << 'EOF'
 
         # Stop at the first failing step so the Actions run fails instead of reporting success.
         set -e
 
-        cd ~/myCbbModel
-
-        # Pull latest repo changes
-        git pull
-
         # BACKEND UPDATE
+        cd ~/myCbbModel
+        git pull
         cd backend
         source venv/bin/activate
         pip install -r requirements.txt
         sudo systemctl restart weightroom
 
-        # FRONTEND UPDATE
-        cd ~/myCbbModel/frontend
-        npm install --legacy-peer-deps
-        npm run build
+        # Publish the site only once the new API answers (up to 60 s).
+        for i in $(seq 1 30); do
+          curl -fs -m 5 -o /dev/null http://127.0.0.1:8000/openapi.json && break
+          if [ "$i" = 30 ]; then echo "API did not come back up; site not published"; exit 1; fi
+          sleep 2
+        done
 
-        sudo rm -rf /var/www/html/*
-        sudo cp -r dist/* /var/www/html/
+        # FRONTEND UPDATE
+        test -s ~/site-staging/index.html
+        sudo rsync -r --delete --delay-updates --chown=root:root --chmod=D755,F644 ~/site-staging/ /var/www/html/
         sudo systemctl reload nginx
 
         EOF
