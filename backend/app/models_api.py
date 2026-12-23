@@ -138,23 +138,29 @@ def _labels(base, risk):
             "archetype": common.ARCHETYPES[(base, risk)]}
 
 
-def _bankroll(rows):
-    """[{day, bankroll}]: 100 units the day before the model's first pick day, then every calendar day
-    to its last graded one: 100 + units won on picks made through that day (quiet days carry over)."""
+def _cumulative(rows, start, key, field="units"):
+    """[{day, <key>}]: `start` the day before the first pick day, then every calendar day to the last graded
+    one: start + the rows' `field` (units won) summed over picks made through that day (quiet days carry
+    over). `rows` need pick_day, result and `field`."""
     graded = [r for r in rows if r["result"] and r["result"] != "void"]
     if not graded:
         return []
     by_day = defaultdict(float)
     for r in graded:
-        by_day[r["pick_day"]] += r["units"] or 0
+        by_day[r["pick_day"]] += r[field] or 0
     d, end = date_cls.fromisoformat(min(r["pick_day"] for r in rows)), date_cls.fromisoformat(max(by_day))
-    bank = common.BANKROLL
-    out = [{"day": (d - timedelta(days=1)).isoformat(), "bankroll": bank}]   # the starting 100
+    total = start
+    out = [{"day": (d - timedelta(days=1)).isoformat(), key: start}]
     while d <= end:
-        bank += by_day.get(d.isoformat(), 0.0)
-        out.append({"day": d.isoformat(), "bankroll": round(bank, 2)})
+        total += by_day.get(d.isoformat(), 0.0)
+        out.append({"day": d.isoformat(), key: round(total, 2)})
         d += timedelta(days=1)
     return out
+
+
+def _bankroll(rows):
+    """A model's bankroll by day: 100 units before its first pick, then every day's close."""
+    return _cumulative(rows, common.BANKROLL, "bankroll")
 
 
 def _model_out(m, rows):
@@ -219,7 +225,9 @@ def my_models(user: User = Depends(current_user)):
 def all_models(user: User | None = Depends(optional_user)):
     """Every active model's season record for the public model cards: name, owner, base, risk and
     bet types, plus stats. No sliders, coefficients or picks (those stay owner-only). `all` = the
-    same stats over every model's picks together. Best ROI first (no graded picks last)."""
+    same stats over every model's picks together, `all_series` its units won by day; `community` /
+    `community_series` = the community picks' record (1 unit on each) and wins minus losses by day. Best ROI first (no graded
+    picks last)."""
     conn = common.master(readonly=True)
     try:
         ms = conn.execute("""SELECT m.*, u.username FROM models m JOIN users u ON u.id = m.user_id
@@ -228,6 +236,7 @@ def all_models(user: User | None = Depends(optional_user)):
         for r in conn.execute("""SELECT p.* FROM model_picks p JOIN models m ON m.id = p.model_id
                                  WHERE m.status = 'active'"""):
             picks[r["model_id"]].append(r)
+        community = _community_record(conn)
     finally:
         conn.close()
     out = []
@@ -240,7 +249,9 @@ def all_models(user: User | None = Depends(optional_user)):
                     "created_at": m["created_at"], "stats": _stats(picks[m["id"]])})
     out.sort(key=lambda x: (x["stats"]["roi"] is None, -(x["stats"]["roi"] or 0), x["name"]))
     every = [r for rows in picks.values() for r in rows]
-    return {"models": out, "all": _stats(every), "picks_from": common.BACKFILL_START}
+    return {"models": out, "all": _stats(every), "all_series": _cumulative(every, 0.0, "units"),
+            "community": _stats(community), "community_series": _cumulative(community, 0, "net", "net"),
+            "picks_from": common.BACKFILL_START}
 
 
 @router.get("/models/{model_id}")
@@ -339,26 +350,10 @@ def delete_model(model_id: int, user: User = Depends(current_user)):
 
 
 # ------------------------------------------------------------------------------ community picks
-@router.get("/community-picks/{date}")
-def community_picks(date: str):
-    """Community picks for a day, best community EV first: sides any model picked, grouped by game +
-    bet + side, kept when the EV at the average chance of all models that priced the game (models
-    that passed count too) is above COMMUNITY_MIN_EV, however many models actually took it.
-    `n_considered` = sides picked by at least one model before that filter. No model names."""
-    day = _day(date)
-    conn = common.master(readonly=True)
-    try:
-        rows = conn.execute("SELECT * FROM model_picks WHERE pick_day = ?", (day,)).fetchall()
-        evals = defaultdict(list)   # (game, bet_type) -> each model's P(home covers) / P(over)
-        for gid, bt, p in conn.execute("SELECT game_id, bet_type, p_first FROM model_evals WHERE pick_day = ?", (day,)):
-            evals[(gid, bt)].append(p)
-        n_active = conn.execute("SELECT count(*) FROM models WHERE status = 'active'").fetchone()[0]
-        n_ran = conn.execute("SELECT count(*) FROM model_runs WHERE pick_day = ?", (day,)).fetchone()[0]
-        first, last = conn.execute("SELECT min(pick_day), max(pick_day) FROM model_picks").fetchone()
-        prev_day = conn.execute("SELECT max(pick_day) FROM model_picks WHERE pick_day < ?", (day,)).fetchone()[0]
-        next_day = conn.execute("SELECT min(pick_day) FROM model_picks WHERE pick_day > ?", (day,)).fetchone()[0]
-    finally:
-        conn.close()
+def _community(rows, evals):
+    """Every side any model picked on one day (model_picks `rows` of that day), grouped by game + bet +
+    side, with its community chance / EV from `evals` ((game, bet_type) -> each model's P(home covers) /
+    P(over)) and `community_pick` = that EV above COMMUNITY_MIN_EV."""
     groups = defaultdict(list)
     for r in rows:
         groups[(r["game_id"], r["bet_type"], r["side"])].append(r)
@@ -389,12 +384,57 @@ def community_picks(date: str):
             "home_team": first_r["home_team"], "away_team": first_r["away_team"],
             "commence_time": first_r["commence_time"],
             "home_score": first_r["home_score"], "away_score": first_r["away_score"],
-            "result": next((r["result"] for r in g if r["result"]), None),   # win | loss | push | void
+            "result": next((r["result"] for r in on_line if r["result"]), None),   # win | loss | push | void (at the shown line)
             "n_models": len(g), "n_ev": n_ev, "n_lean": n_lean, "n_priced": len(ev_ps or g),
             "consensus_prob": round(p, 4), "consensus_ev": round(cons_ev, 4),
             "clv_pts": round(statistics.mean(clv), 2) if clv else None,
             "community_pick": cons_ev > COMMUNITY_MIN_EV,
         })
+    return picks
+
+
+def _community_record(conn):
+    """Every day's community picks so far as model_picks-like rows with a flat 1-unit stake at the shown
+    price (win = the price's profit, loss = -1, push 0) and `net` (win +1, loss -1), for _stats / _cumulative."""
+    rows, evals = defaultdict(list), defaultdict(lambda: defaultdict(list))
+    for r in conn.execute("SELECT * FROM model_picks"):
+        rows[r["pick_day"]].append(r)
+    for day, gid, bt, p in conn.execute("SELECT pick_day, game_id, bet_type, p_first FROM model_evals"):
+        evals[day][(gid, bt)].append(p)
+    out = []
+    for day, day_rows in rows.items():
+        for p in _community(day_rows, evals.get(day, {})):
+            if not p["community_pick"]:
+                continue
+            res = p["result"]
+            won = pricing.decimal(p["price"]) - 1
+            u = won if res == "win" else -1.0 if res == "loss" else 0.0 if res == "push" else None
+            out.append({"pick_day": day, "result": res, "stake": 1.0, "units": u, "clv_pts": p["clv_pts"],
+                        "net": 1 if res == "win" else -1 if res == "loss" else 0})
+    return out
+
+
+@router.get("/community-picks/{date}")
+def community_picks(date: str):
+    """Community picks for a day, best community EV first: sides any model picked, grouped by game +
+    bet + side, kept when the EV at the average chance of all models that priced the game (models
+    that passed count too) is above COMMUNITY_MIN_EV, however many models actually took it.
+    `n_considered` = sides picked by at least one model before that filter. No model names."""
+    day = _day(date)
+    conn = common.master(readonly=True)
+    try:
+        rows = conn.execute("SELECT * FROM model_picks WHERE pick_day = ?", (day,)).fetchall()
+        evals = defaultdict(list)   # (game, bet_type) -> each model's P(home covers) / P(over)
+        for gid, bt, p in conn.execute("SELECT game_id, bet_type, p_first FROM model_evals WHERE pick_day = ?", (day,)):
+            evals[(gid, bt)].append(p)
+        n_active = conn.execute("SELECT count(*) FROM models WHERE status = 'active'").fetchone()[0]
+        n_ran = conn.execute("SELECT count(*) FROM model_runs WHERE pick_day = ?", (day,)).fetchone()[0]
+        first, last = conn.execute("SELECT min(pick_day), max(pick_day) FROM model_picks").fetchone()
+        prev_day = conn.execute("SELECT max(pick_day) FROM model_picks WHERE pick_day < ?", (day,)).fetchone()[0]
+        next_day = conn.execute("SELECT min(pick_day) FROM model_picks WHERE pick_day > ?", (day,)).fetchone()[0]
+    finally:
+        conn.close()
+    picks = _community(rows, evals)
     considered = len(picks)
     picks = [p for p in picks if p["community_pick"]]   # only community picks are shown
     picks.sort(key=lambda x: -x["consensus_ev"])

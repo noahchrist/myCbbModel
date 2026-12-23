@@ -11,7 +11,7 @@ import Popup from './Popup';
 
 /** One of the user's models, in its colours. Top to bottom: name + day picker (the panel's shared day,
  *  so it moves with the Games / Community day), that day's picks (best EV first, tap to open), season
- *  stats, bankroll chart, settings, and its archetype / base / risk last. */
+ *  stats, bankroll chart, settings with its base model and betting style. */
 const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
   id: number; day: string; today: string; onDay: (d: string) => void; onDeleted: () => void;
 }) => {
@@ -96,6 +96,10 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
           ))}
           <li><span>Market trust</span><span className="mp-slider-read"><span style={{ width: `${m.settings.trust * 10}%` }} /></span><span className="mp-dim">{m.settings.trust}</span></li>
         </ul>
+        <dl className="mp-style">
+          <div><dt>Base model</dt><dd>{m.base_label}</dd></div>
+          <div><dt>Betting style</dt><dd>{m.risk_label}</dd></div>
+        </dl>
         <div className="mp-build-row mp-delete-row">
           <button className="mp-btn-danger" onClick={() => setConfirm(true)}>Delete Model</button>
         </div>
@@ -110,9 +114,6 @@ const ModelDetail = ({ id, day, today, onDay, onDeleted }: {
         )}
       </section>
 
-      <span className="mp-badges mp-detail-style">
-        <span className="mp-badge mp-arch">{m.archetype}</span><span className="mp-badge">{m.base_label}</span><span className="mp-badge">{m.risk_label}</span>
-      </span>
     </div>
   );
 };

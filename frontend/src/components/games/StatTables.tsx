@@ -50,8 +50,14 @@ const RecTd = ({ c }: { c: RecCell }) => (
 
 /** One table: results (season or last 10, switched in place) then the KenPom stats.
  *  Values sit left (away) and right (home), the descriptor in the middle. */
-export const CompareTable = ({ stats, away, home, awayName, homeName }: {
+type Line = { text: string; hit: boolean } | null;
+const LineTag = ({ line }: { line: Line }) =>
+  line && <span className={`cmp-line ${line.hit ? 'hit' : ''}`}>{line.text}</span>;
+
+export const CompareTable = ({ stats, away, home, awayName, homeName, awayLine = null, homeLine = null }: {
   stats: KenpomStat[]; away: Records; home: Records; awayName: string; homeName: string;
+  /** "(-28.5)" / "(O/U 154.5)" on its own row under the name, shown on phones only */
+  awayLine?: Line; homeLine?: Line;
 }) => {
   const [win, setWin] = useState<'season' | 'last10'>('season');
   const v = (t: string) => <span className="kp-val">{t}</span>;
@@ -59,17 +65,17 @@ export const CompareTable = ({ stats, away, home, awayName, homeName }: {
     ['record', r => ({ text: v(`${r.wins}–${r.losses}`) })],
     ['vs. spread', r => ({ text: v(rec(r.ats.W, r.ats.L, r.ats.P)) })],
     ['avg. margin', r => ({ text: v(fmtSigned(r.avg_margin)) })],
-    ['avg. margin vs spread', r => ranked(fmtSigned(r.avg_cover_margin), r.avg_cover_margin_rank, 1)],
-    ['vs. o/u', r => ({ text: v(rec(r.ou.O, r.ou.U, r.ou.P)) })],
+    ['avg. margin vs. spread', r => ranked(fmtSigned(r.avg_cover_margin), r.avg_cover_margin_rank, 1)],
+    ['vs. O/U', r => ({ text: v(rec(r.ou.O, r.ou.U, r.ou.P)) })],
     ['avg. total', r => ({ text: v(fmtNum(r.avg_total)) })],
-    ['avg. total vs. o/u', r => ranked(fmtSigned(r.avg_total_vs_line), r.avg_total_vs_line_rank, 1)],
+    ['avg. total vs. O/U', r => ranked(fmtSigned(r.avg_total_vs_line), r.avg_total_vs_line_rank, 1)],
   ];
   const groups = [...new Set(stats.map(s => s.group))];
   return (
     <div className="cmp">
       <div className="cmp-top">
-        <span className="cmp-name away">{awayName}</span>
-        <span className="cmp-name home">{homeName}</span>
+        <span className="cmp-name away">{awayName}<LineTag line={awayLine} /></span>
+        <span className="cmp-name home">{homeName}<LineTag line={homeLine} /></span>
       </div>
       <div className="table-wrap">
         <table className="cmp-table">

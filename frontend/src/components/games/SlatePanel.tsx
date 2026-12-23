@@ -1,36 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Slate, GameSummary } from '../../lib/api';
-import { getJSON, fmtSpread, fmtNum } from '../../lib/api';
+import { getJSON } from '../../lib/api';
+import { TotalText, markets } from './markets';
 import { addDays, formatDayLong, formatTime, zoneLabel } from '../../lib/time';
 import GameDetail from './GameDetail';
+import FitLine from '../FitLine';
 
 export const TOP_N = 25; // AP Top 25
 const BAR_H = 56; // the landing's docked bar (.lp-bar): keep an opened row below it
 
 const isTop = (g: GameSummary) => g.away.ap_rank !== null || g.home.ap_rank !== null;
-
-/** Total text: the long form, with the short one swapped in on phones (CSS). */
-const TotalText = ({ long, short }: { long: string; short: string }) =>
-  long === short ? <>{long}</> : <><span className="t-long">{long}</span><span className="t-short">{short}</span></>;
-
-/** The line and total as shown for a game. Before the result: the spread on the favourite ("-3.5") and
-    "O/U 141.5". Once final: the spread on the team that covered, with its own sign, and "Over" / "Under", both
-    flagged as hits (green). A push keeps the pre-game look. `side` is null for a pick'em / no spread. */
-const markets = (g: GameSummary) => {
-  const final = g.status === 'final' && g.result;
-  const cover = final && (g.result!.cover === 'home' || g.result!.cover === 'away') ? g.result!.cover as 'home' | 'away' : null;
-  const ou = final && (g.result!.ou === 'over' || g.result!.ou === 'under') ? g.result!.ou : null;
-  let side: 'away' | 'home' | null = null, spread = '';
-  if (g.spread !== null) {
-    if (cover) { side = cover; spread = fmtSpread(cover === 'home' ? g.spread : -g.spread); }
-    else if (g.spread === 0) spread = 'PK';
-    else { side = g.spread < 0 ? 'home' : 'away'; spread = fmtSpread(-Math.abs(g.spread)); }
-  }
-  const total = g.total === null ? '' : `${ou === 'over' ? 'Over' : ou === 'under' ? 'Under' : 'O/U'} ${fmtNum(g.total)}`;
-  // phones: "o151.5" / "u151.5" once final
-  const totalShort = g.total === null ? '' : ou ? `${ou[0]}${fmtNum(g.total)}` : total;
-  return { side, spread, spreadHit: !!cover, total, totalShort, totalHit: !!ou };
-};
 
 /** Collapsed row: "(spread)" on the line of the team it belongs to (a pick'em: top), "(total)" on the other. */
 const rowVals = (g: GameSummary) => {
@@ -43,33 +22,6 @@ const rowVals = (g: GameSummary) => {
 /** AP Top 25 rank, only for ranked teams. */
 const Rank = ({ rank }: { rank: number | null }) =>
   rank === null ? null : <span className="sp-rank" title={`AP #${rank}`}>{rank}</span>;
-
-/** One line of text that never wraps: its font shrinks (down to `min` px) until it fits its container. */
-const FitLine = ({ max, min, children }: { max: number; min: number; children: React.ReactNode }) => {
-  const box = useRef<HTMLSpanElement>(null);
-  const line = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const b = box.current, l = line.current;
-    if (!b || !l) return;
-    const fit = () => {
-      l.style.fontSize = `${max}px`;
-      const avail = b.clientWidth, need = l.offsetWidth;
-      if (!(need > avail && avail > 0)) return;
-      let size = Math.max(min, Math.floor((max * avail / need) * 10) / 10);
-      l.style.fontSize = `${size}px`;
-      // text doesn't always scale exactly with font size (letter spacing, rounding): step down until it fits
-      while (l.offsetWidth > avail && size > min) { size = Math.max(min, size - 0.5); l.style.fontSize = `${size}px`; }
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(b);
-    // the web font is wider than the fallback: refit once it has loaded
-    document.fonts?.ready.then(fit);
-    document.fonts?.addEventListener('loadingdone', fit);
-    return () => { ro.disconnect(); document.fonts?.removeEventListener('loadingdone', fit); };
-  }, [max, min, children]);
-  return <span ref={box} className="sp-fit"><span ref={line} className="sp-fit-line">{children}</span></span>;
-};
 
 /** The open game's title, one centred row: "11:00 AM · SYRACUSE @ PROVIDENCE (-2.5) · O/U 142.5", the line on the
     favourite; once final, "... (+2.5) ... · Under 142.5" in green: the side that covered and the total that hit. */

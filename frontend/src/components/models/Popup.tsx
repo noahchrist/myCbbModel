@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import '../../styles/models.css'; // .mp-popup (also used outside the Models panel, e.g. the auth notices)
 
 /**
  * A small centred pop-up over the page (portalled to <body>: the landing cards are transformed, which would

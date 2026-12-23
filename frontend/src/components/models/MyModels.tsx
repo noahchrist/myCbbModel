@@ -38,7 +38,6 @@ const MyModels = ({ onOpen, onLoaded }: { onOpen: (id: number) => void; onLoaded
                 <div className="mm-head">
                   <span className="mp-card-head">
                     <span className="mp-card-name">{m.name}</span>
-                    <span className="mp-badges"><span className="mp-badge mp-arch" title={`${m.base_label} · ${m.risk_label}`}>{m.archetype}</span></span>
                   </span>
                   <Lifter colors={m.colors} offset={m.id * 337} />
                 </div>

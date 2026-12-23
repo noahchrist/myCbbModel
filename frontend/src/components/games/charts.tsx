@@ -59,7 +59,7 @@ export const VsLineChart = ({ entries, market }: { entries: LogEntry[]; market: 
     <>
     <ResponsiveContainer width="100%" height={210}>
       <BarChart data={data} margin={{ top: 10, right: 8, bottom: 6, left: -8 }} barCategoryGap="22%">
-        <CartesianGrid vertical={false} stroke={C.grid} />
+        <CartesianGrid vertical={false} stroke={C.grid} horizontalValues={ticks} />
         <XAxis dataKey="dateLabel" {...axisProps} tick={false} height={4} />
         <YAxis {...axisProps} width={44} domain={[ticks[0], ticks[ticks.length - 1]]} ticks={ticks} interval={0}
           tickFormatter={v => (v > 0 ? `+${v}` : `${v}`)} />
@@ -170,7 +170,7 @@ export const MovementChart = ({ points, endAt, homeName }: { points: MovementPoi
       {head}
       <ResponsiveContainer width="100%" height={250}>
         <LineChart data={data} margin={{ top: 14, right: 22, bottom: 4, left: -8 }}>
-          <CartesianGrid stroke={C.grid} />
+          <CartesianGrid stroke={C.grid} horizontalValues={yTicks} />
           <XAxis dataKey="ms" type="number" scale="time" domain={[xTicks[0], xTicks[xTicks.length - 1]]}
             ticks={xTicks} interval={0} {...axisProps} tick={false} height={4} />
           <YAxis {...axisProps} domain={[yTicks[0], yTicks[yTicks.length - 1]]} ticks={yTicks} interval={0}

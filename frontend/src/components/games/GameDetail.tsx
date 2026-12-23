@@ -3,6 +3,7 @@ import type { Pregame, GameSummary } from '../../lib/api';
 import { getJSON } from '../../lib/api';
 import { VsLineChart, MovementChart } from './charts';
 import { CompareTable } from './StatTables';
+import { markets } from './markets';
 
 const Section = ({ children }: { children: React.ReactNode }) => <section className="gd-section">{children}</section>;
 
@@ -28,13 +29,20 @@ const GameDetail = ({ game }: { game: GameSummary }) => {
 
   const g = data.game;
   const away = g.away.name, home = g.home.name;
+  // phones hide the line in the open title, so the comparison header carries it: the spread by the team it's on
+  // (the favourite; once final, the side that covered; a pick'em: home), the total by the other
+  const mk = markets(game);
+  const spSide = mk.side ?? 'home';
+  const sp = mk.spread ? { text: `(${mk.spread})`, hit: mk.spreadHit } : null;
+  const tot = mk.total ? { text: `(${mk.total})`, hit: mk.totalHit } : null;
+  const lines = spSide === 'home' ? { away: tot, home: sp } : { away: sp, home: tot };
 
   return (
     <div className="gd">
       <div className="gd-main">
       <Section>
         <CompareTable stats={data.kenpom.stats} away={data.teams.away.records} home={data.teams.home.records}
-          awayName={away} homeName={home} />
+          awayName={away} homeName={home} awayLine={lines.away} homeLine={lines.home} />
       </Section>
 
       <div className="gd-charts">
@@ -45,7 +53,7 @@ const GameDetail = ({ game }: { game: GameSummary }) => {
                 const name = side === 'away' ? away : home;
                 return (
                   <div key={side}>
-                    <ChartHead title={`${name} vs. ${m === 'spread' ? 'spread' : 'o/u'}`} />
+                    <ChartHead title={`${name} vs. ${m === 'spread' ? 'spread' : 'O/U'}`} />
                     <VsLineChart entries={data.teams[side].recent} market={m} />
                   </div>
                 );

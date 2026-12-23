@@ -212,5 +212,8 @@ export interface PublicModel {
 export interface AllModels {
   models: PublicModel[];
   all: Stats;
+  all_series: { day: string; units: number }[];      // every model's units won, by day
+  community: Stats;                                  // community picks, 1 unit on each
+  community_series: { day: string; net: number }[];  // wins minus losses, by day
   picks_from: string;
 }

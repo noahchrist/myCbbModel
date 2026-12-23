@@ -721,6 +721,8 @@
 }
 .cmp-name { font-weight: 700; font-size: 0.9rem; color: var(--dark); overflow-wrap: anywhere; }
 .cmp-name { text-align: center; }
+.cmp-line { display: none; font-weight: 400; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cmp-line.hit { color: var(--success); font-weight: 700; }
 .sp-switch.sp-switch-sm { padding: 2px; border-width: 1px; }
 .sp-switch-sm button { min-width: 0; padding: 0.1rem 0.5rem; font-size: 0.66rem; line-height: 1.4; text-transform: none; letter-spacing: 0; font-weight: 400; }
 .sp-switch-sm .sp-switch-thumb { top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); }
@@ -779,6 +781,7 @@
   .cmp-table th, .cmp-table td { padding: 0.3rem 0.2rem; }
   .cmp-table .stat-name { font-size: 0.75rem; }
   .cmp-name { font-size: 0.8rem; }
+  .cmp-line { display: block; font-size: 0.7rem; margin-top: 2px; } /* the open title drops the line on phones */
   .kp-cell { width: 25%; }
 }
 

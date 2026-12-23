@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AUTH_EXPIRED, getJSON, sendJSON } from './api';
 import AuthModal, { type AuthMode } from '../components/auth/AuthModal';
+import Popup from '../components/models/Popup';
+
+const NOTICE_MS = 2500; // the success notices close themselves
 
 /**
  * Who is logged in, as the API says. The session is an HttpOnly cookie the API sets; this provider keeps
@@ -32,6 +35,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<AuthMode | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   useEffect(() => {
     getJSON<UserResponse>('/auth/me')
@@ -46,17 +56,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const login = useCallback(async (username: string, password: string) => {
     const r = await sendJSON<UserResponse>('POST', '/auth/login', { username, password });
     setUser(r.user);
+    setNotice('Logged in successfully.');
   }, []);
   const signup = useCallback(async (username: string, password: string, confirm: string) => {
     const r = await sendJSON<UserResponse>('POST', '/auth/signup', { username, password, confirm });
     setUser(r.user);
+    setNotice('Account created successfully.');
   }, []);
   const logout = useCallback(async () => {
-    try { await sendJSON('POST', '/auth/logout'); } finally { setUser(null); setModal(null); }
+    try {
+      await sendJSON('POST', '/auth/logout');
+      setNotice('Logged out successfully.');
+    } finally { setUser(null); setModal(null); }
   }, []);
   const changePassword = useCallback(async (current: string, next: string, confirm: string) => {
     const r = await sendJSON<UserResponse>('POST', '/auth/change-password', { current, new: next, confirm });
     setUser(r.user);
+    setNotice('Password changed successfully.');
   }, []);
   const openAuth = useCallback((mode: AuthMode = 'login') => setModal(mode), []);
 
@@ -73,6 +89,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     <AuthContext.Provider value={value}>
       {children}
       {shown && <AuthModal key={shown} mode={shown} forced={forced} onMode={setModal} onClose={() => setModal(null)} />}
+      {notice && !shown && (
+        <Popup label={notice} onClose={() => setNotice(null)} dismissOnClick>
+          <p className="mp-popup-msg" role="status">{notice}</p>
+        </Popup>
+      )}
     </AuthContext.Provider>
   );
 };
