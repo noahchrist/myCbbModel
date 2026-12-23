@@ -5,6 +5,7 @@ import SlatePanel from '../components/games/SlatePanel';
 import ModelsPanel from '../components/models/ModelsPanel';
 import AccountButton from '../components/auth/AccountButton';
 import HeroTicker from '../components/HeroTicker';
+import FlatHero, { HeroBoundary } from '../components/FlatHero';
 
 // three.js is large: load it only on this page.
 const WeightroomHero = lazy(() => import('../components/WeightroomHero'));
@@ -13,6 +14,7 @@ type Tab = 'games' | 'models';
 const BAR_H = 56;                     // docked bar height (px), matches .lp-bar in games.css
 const DOCK_FROM = 520, DOCK_TO = 380; // stack's distance from the top (px) where the bar starts / finishes dropping in
 const SWAP_MS = 700;
+const CUE_OFFSET = 'calc(46px + clamp(10px, 2.5vh, 24px))'; // the scroll cue sits just above the picks strip
 const TITLE: Record<Tab, string> = { games: 'Games', models: 'Models' };
 
 /** True if the event started inside something that scrolls sideways (a wide table): leave the swipe to it. */
@@ -296,18 +298,22 @@ const LandingPage = () => {
     if (vp && vp.getBoundingClientRect().top < 0) glideTo(window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12, SWAP_MS, swapEase);
   };
 
+  const scrollCue = (
+    <button className="lp-scroll-cue" onClick={scrollDown} aria-label="Scroll to games and models">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 6l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+    </button>
+  );
+
   return (
     <div className="landing">
       <h1 className="visually-hidden">weightroom.io: college basketball games and prediction models</h1>
       <div className="lp-hero" ref={heroRef}>
         <div className="lp-hero-stage">
-          <Suspense fallback={<div className="hero-fallback" />}>
-            <WeightroomHero height="100dvh" scatter={scatter} background="transparent" overlayOffset="calc(46px + clamp(10px, 2.5vh, 24px))">
-              <button className="lp-scroll-cue" onClick={scrollDown} aria-label="Scroll to games and models">
-                <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 6l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
-              </button>
-            </WeightroomHero>
-          </Suspense>
+          <HeroBoundary fallback={<FlatHero scatter={scatter} overlayOffset={CUE_OFFSET}>{scrollCue}</FlatHero>}>
+            <Suspense fallback={<div className="hero-fallback" />}>
+              <WeightroomHero height="100dvh" scatter={scatter} background="transparent" overlayOffset={CUE_OFFSET}>{scrollCue}</WeightroomHero>
+            </Suspense>
+          </HeroBoundary>
         </div>
         <div className="lp-hero-edges" aria-hidden="true" />
         <p className="lp-tagline">Train your model.<br className="lp-tagline-br" /> Beat the book.</p>
