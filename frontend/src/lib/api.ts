@@ -125,9 +125,6 @@ export interface BookLine {
 
 export interface MovementPoint {
   t: string;
-  mean_spread: number | null;
-  mean_total: number | null;
-  n_books: number;
   fanduel_spread: number | null;
   fanduel_total: number | null;
   draftkings_spread: number | null;

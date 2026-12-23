@@ -5,7 +5,8 @@ A slate "day" is a Central-time calendar day.
 
 Definitions used throughout:
 - A book's line for a game = its latest quote (the closing line once the game has tipped).
-- The consensus line = the line most books are on (ties: nearest the median). Line movement shows the mean, as asked for the chart.
+- The consensus line = the line most books are on (ties: nearest the median). Line movement shows FanDuel and
+  DraftKings themselves: a mean over all books jumps whenever another book posts its first line.
 - Spreads are stored from the home team's side (home -7.5 = home favoured by 7.5).
 - "Last 10" = last 10 games with a line and a final score. The feed only has games that books
   listed, so games against non-D1 teams are missing.
@@ -193,31 +194,20 @@ def _book_table(books):
 
 
 def _movement(books, end_ts):
-    """Step series of the home spread and the total: FanDuel, DraftKings, and the mean of every
-    book quoting at that moment. Rows are change-only, so each point holds until the next one.
-    A row with no line means the book took the game off the board."""
-    events = sorted((r["pulled_at"], book, r) for book, rows in books.items() for r in rows)
-    state = {b: {"spread": None, "total": None} for b in books}
+    """Step series of FanDuel's and DraftKings' home spread and total. Rows are change-only, so each point
+    holds until the next one; a book that takes the game off the board keeps its last line."""
+    events = sorted(((r["pulled_at"], book, r) for book in MOVEMENT_BOOKS for r in books.get(book, [])),
+                    key=lambda e: e[:2])
+    now = {f"{b}_{m}": None for b in MOVEMENT_BOOKS for m in ("spread", "total")}
     points = []
-
-    def snap(t):
-        sp = [s["spread"] for s in state.values() if s["spread"] is not None]
-        tt = [s["total"] for s in state.values() if s["total"] is not None]
-        p = {"t": t, "mean_spread": _r(mean(sp)) if sp else None, "mean_total": _r(mean(tt)) if tt else None,
-             "n_books": len(sp)}
-        for b in MOVEMENT_BOOKS:
-            p[f"{b}_spread"] = state.get(b, {}).get("spread")
-            p[f"{b}_total"] = state.get(b, {}).get("total")
-        return p
-
-    i = 0
-    while i < len(events):
-        t = events[i][0]
-        while i < len(events) and events[i][0] == t:
-            _, book, r = events[i]
-            state[book] = {"spread": r["home_spread"], "total": r["over"]}
-            i += 1
-        points.append(snap(t))
+    for t, book, r in events:
+        for m, field in (("spread", "home_spread"), ("total", "over")):
+            if r[field] is not None:
+                now[f"{book}_{m}"] = r[field]
+        if points and points[-1]["t"] == t:
+            points[-1] = {"t": t, **now}
+        elif any(v is not None for v in now.values()):
+            points.append({"t": t, **now})
     if points and end_ts > points[-1]["t"]:
         points.append({**points[-1], "t": end_ts})  # carry the last quote to tip (or now)
     return points

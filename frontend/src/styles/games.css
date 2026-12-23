@@ -825,6 +825,10 @@
 .group-label { display: inline-flex; align-items: center; gap: 0.6rem; }
 .window-row td { text-align: center !important; padding-top: 0.6rem !important; }
 .mv-head { justify-content: space-between; }
+.mv-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.2rem 1.25rem; font-size: 0.85rem; color: var(--text-secondary); }
+.mv-legend span { display: inline-flex; align-items: center; gap: 0.45rem; }
+.mv-legend i { width: 18px; border-radius: 1px; }
+.mv-legend b { color: var(--dark); font-variant-numeric: tabular-nums; }
 .mv-note { text-align: center; margin-top: 2px; padding: 0 22px 0 36px; font-size: 0.78rem; font-weight: 400; color: var(--text-muted); }
 .gd-chart-head { display: flex; align-items: center; justify-content: center; gap: 0.45rem; font-size: 0.95rem; color: var(--dark); margin: 0.5rem 0 0.4rem; }
 

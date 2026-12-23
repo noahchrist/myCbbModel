@@ -18,6 +18,8 @@ export const C = {
   axis: '#6F8499',
   good: '#1E7A4C', // = --success
   bad: '#C0392B', // = --danger
+  fanduel: '#3F8BCF', // = --primary-dark
+  draftkings: '#B8702F', // = --secondary-dark
 };
 
 const axisProps = {
@@ -138,19 +140,23 @@ export const valueTicks = (min: number, max: number, maxSteps = 6) => {
   return [Math.floor(min), Math.ceil(max)];
 };
 
+const BOOKS = [
+  { key: 'fanduel', name: 'FanDuel', width: 5 },       // drawn first and wider, so it still shows
+  { key: 'draftkings', name: 'DraftKings', width: 2 }, // when both books are on the same number
+] as const;
+const MIN_SPAN = 4; // points the value axis always covers, so a half-point move looks like one
+
 /**
- * The mean line across all books over time, as a step line from the first line we saw to `endAt` (tip-off
- * for a game that has started, else now). Both axes use evenly spaced ticks: clean hour marks and round
- * spread / total values, independent of when the line moved.
+ * FanDuel's and DraftKings' lines over time, as step lines from the first one we saw to `endAt` (tip-off for a
+ * game that has started, else now), with a Spread | Total switch. Both axes use evenly spaced ticks: clean hour
+ * marks and round spread / total values, independent of when the line moved. The legend gives each book's latest.
  */
-/** Section heading "Line movement" with the Spread | Total switch at its right. */
 export const MovementChart = ({ points, endAt, homeName }: { points: MovementPoint[]; endAt: number; homeName: string }) => {
   const [market, setMarket] = useState<'spread' | 'total'>('spread');
   const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
-  const key = market === 'spread' ? 'mean_spread' : 'mean_total';
   const series = points
-    .map(p => ({ ms: Date.parse(p.t), t: p.t, mean: p[key], n_books: p.n_books }))
-    .filter(d => d.mean != null);
+    .map(p => ({ ms: Date.parse(p.t), t: p.t, fanduel: p[`fanduel_${market}`], draftkings: p[`draftkings_${market}`] }))
+    .filter(d => d.fanduel != null || d.draftkings != null);
   const head = (
     <h3 className="mv-head"><span>Line movement</span>
       <Switch small label="Market" value={market} onChange={setMarket} options={[['spread', 'Spread'], ['total', 'Total']]} />
@@ -162,12 +168,20 @@ export const MovementChart = ({ points, endAt, homeName }: { points: MovementPoi
   const data = endAt > last.ms ? [...series, { ...last, ms: endAt, t: new Date(endAt).toISOString() }] : series;
 
   const { ticks: xTicks } = hourTicks(data[0].ms, data[data.length - 1].ms, narrow ? 4 : 8);
-  const vals = data.map(d => d.mean as number);
-  const yTicks = valueTicks(Math.min(...vals), Math.max(...vals), narrow ? 5 : 6);
+  const books = BOOKS.filter(b => data.some(d => d[b.key] != null));
+  const vals = data.flatMap(d => books.map(b => d[b.key])).filter((v): v is number => v != null);
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const pad = Math.max(0, (MIN_SPAN - (max - min)) / 2);
+  const yTicks = valueTicks(min - pad, max + pad, narrow ? 5 : 6);
   const f = market === 'spread' ? fmtSpread : (v: number | null) => (v == null ? '–' : `${v}`);
   return (
     <div>
       {head}
+      <div className="mv-legend">
+        {books.map(b => (
+          <span key={b.key}><i style={{ background: C[b.key], height: b.width }} aria-hidden />{b.name} <b>{f(last[b.key])}</b></span>
+        ))}
+      </div>
       <ResponsiveContainer width="100%" height={250}>
         <LineChart data={data} margin={{ top: 14, right: 22, bottom: 4, left: -8 }}>
           <CartesianGrid stroke={C.grid} horizontalValues={yTicks} />
@@ -180,13 +194,15 @@ export const MovementChart = ({ points, endAt, homeName }: { points: MovementPoi
             const r: any = payload[0].payload;
             return (
               <TipBox>
-                <b>{formatDateTime(r.t)}</b><br />
-                Mean of {r.n_books} book{r.n_books === 1 ? '' : 's'}: <b>{f(r.mean)}</b>
+                <b>{formatDateTime(r.t)}</b>
+                {books.map(b => <div key={b.key}>{b.name}: <b>{f(r[b.key])}</b></div>)}
               </TipBox>
             );
           }} />
-          <Line type="stepAfter" dataKey="mean" name="Mean of all books" stroke={C.ink} strokeWidth={2.5}
-            dot={false} isAnimationActive={false} />
+          {books.map(b => (
+            <Line key={b.key} type="stepAfter" dataKey={b.key} name={b.name} stroke={C[b.key]} strokeWidth={b.width}
+              dot={false} isAnimationActive={false} />
+          ))}
         </LineChart>
       </ResponsiveContainer>
       {market === 'spread' && <div className="mv-note">({homeName} spread)</div>}
