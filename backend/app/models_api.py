@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import statistics
+import threading
 from collections import Counter, defaultdict
 from datetime import date as date_cls, timedelta
 
@@ -22,6 +23,9 @@ from .engine.store import calibration
 from .team_names import display_name
 
 router = APIRouter()
+# One build at a time: caps the memory a fit takes, and makes the model-limit / duplicate-name checks safe
+# against simultaneous requests (the API runs as one process).
+_BUILD_LOCK = threading.Lock()
 COMMUNITY_MIN_EV = 0.0   # a pick is a community pick when the all-model average EV is above this
 
 
@@ -317,24 +321,25 @@ def create_model(body: ModelIn, user: User = Depends(current_user)):
         raise HTTPException(400, str(e))
     if body.base not in common.BASES:
         raise HTTPException(400, "Unknown base model")
-    conn = common.master()
-    try:
-        n = conn.execute("SELECT count(*) FROM models WHERE user_id = ? AND status = 'active'", (user.id,)).fetchone()[0]
-        if user.role != "admin" and n >= common.MAX_MODELS_PER_USER:
-            raise HTTPException(400, f"You can have {common.MAX_MODELS_PER_USER} models. Delete one to build another.")
-        if conn.execute("SELECT 1 FROM models WHERE user_id = ? AND status = 'active' AND lower(name) = lower(?)",
-                        (user.id, name)).fetchone():
-            raise HTTPException(400, "You already have a model with that name")
-        mid = create(conn, user.id, name, body.base, settings)
-        conn.execute("UPDATE modelNames SET userId = ? WHERE modelName = ? AND userId IS NULL", (user.id, name))
-        conn.commit()
-        # no backfill: a new model starts 0-0 and makes its first picks at the next morning's run
-        # (the builder's preview shows how it would have done)
-        m = conn.execute("SELECT * FROM models WHERE id = ?", (mid,)).fetchone()
-        rows = conn.execute("SELECT * FROM model_picks WHERE model_id = ?", (mid,)).fetchall()
-        return _model_out(m, rows, user)
-    finally:
-        conn.close()
+    with _BUILD_LOCK:
+        conn = common.master()
+        try:
+            n = conn.execute("SELECT count(*) FROM models WHERE user_id = ? AND status = 'active'", (user.id,)).fetchone()[0]
+            if user.role != "admin" and n >= common.MAX_MODELS_PER_USER:
+                raise HTTPException(400, f"You can have {common.MAX_MODELS_PER_USER} models. Delete one to build another.")
+            if conn.execute("SELECT 1 FROM models WHERE user_id = ? AND status = 'active' AND lower(name) = lower(?)",
+                            (user.id, name)).fetchone():
+                raise HTTPException(400, "You already have a model with that name")
+            mid = create(conn, user.id, name, body.base, settings)
+            conn.execute("UPDATE modelNames SET userId = ? WHERE modelName = ? AND userId IS NULL", (user.id, name))
+            conn.commit()
+            # no backfill: a new model starts 0-0 and makes its first picks at the next morning's run
+            # (the builder's preview shows how it would have done)
+            m = conn.execute("SELECT * FROM models WHERE id = ?", (mid,)).fetchone()
+            rows = conn.execute("SELECT * FROM model_picks WHERE model_id = ?", (mid,)).fetchall()
+            return _model_out(m, rows, user)
+        finally:
+            conn.close()
 
 
 class PreviewIn(BaseModel):

@@ -2,21 +2,33 @@
 import json
 import secrets
 
-from . import model, training
-from .common import BASES, CAT_KEYS, RISK, TRAIN_SOURCES, default_settings, utc_now
+import numpy as np
+import pandas as pd
 
-_TRAIN = {"key": None, "df": None}
+from . import model
+from .common import BASES, CAT_KEYS, RECENT_SOURCE, RISK, STATS, default_settings, utc_now
+
+# the columns model.fit reads
+_FIT_COLS = ["site", "pt_diff", "pt_total", "lg_total"] + [f"{t}_{c}" for t in "ha" for c in STATS]
 
 
-def train_rows(mconn):
-    """train_games history + last season, cached per process until the table is rebuilt."""
-    key = mconn.execute("SELECT count(*), max(built_at) FROM train_games WHERE source IN "
-                        f"({','.join('?' * len(TRAIN_SOURCES))})", TRAIN_SOURCES).fetchone()
-    key = tuple(key)
-    if _TRAIN["key"] != key:
-        _TRAIN["df"] = training.load(mconn, TRAIN_SOURCES).reset_index(drop=True)
-        _TRAIN["key"] = key
-    return _TRAIN["df"]
+def train_rows(mconn, base):
+    """The train_games rows a base trains on, with only the columns model.fit reads. Filled straight into one
+    float array in chunks and not cached: this runs inside the API on a 1 GB server (pandas.read_sql over
+    every source and column peaked near 500 MB above the idle API; this takes about 130, for the same fit)."""
+    hist = BASES[base]["history"]
+    sources = [RECENT_SOURCE] + ([hist] if hist and BASES[base]["share"] < 1.0 else [])
+    where = f"FROM train_games WHERE source IN ({','.join('?' * len(sources))})"
+    n = mconn.execute(f"SELECT count(*) {where}", sources).fetchone()[0]
+    X, src, i = np.empty((n, len(_FIT_COLS))), [], 0
+    cur = mconn.execute(f"SELECT source, {', '.join(_FIT_COLS)} {where}", sources)
+    while rows := cur.fetchmany(2000):
+        X[i:i + len(rows)] = np.array([tuple(r)[1:] for r in rows], dtype=float)
+        src += [r[0] for r in rows]
+        i += len(rows)
+    df = pd.DataFrame(X, columns=_FIT_COLS)
+    df["source"] = pd.Categorical(src)
+    return df
 
 
 def clean_settings(raw):
@@ -44,7 +56,7 @@ def create(mconn, user_id, name, base, settings, is_demo=False, seed=None):
         raise ValueError(f"base must be one of {', '.join(BASES)}")
     settings = clean_settings(settings)
     seed = seed if seed is not None else secrets.randbelow(2 ** 31)
-    coefs = model.fit(train_rows(mconn), base, seed)
+    coefs = model.fit(train_rows(mconn, base), base, seed)
     cur = mconn.execute(
         """INSERT INTO models (user_id, name, base, seed, settings, coefs, created_at, status, is_demo)
            VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)""",
