@@ -15,7 +15,8 @@ Sources:
           ratings were point-in-time); lg_total season-to-date. Raw archive files in
           data/raw/kenpom_archive/ (pulled 2026-12-22). Used by Old School.
   kp2026  master.db setTarget2026 (KenPom snapshot the morning of each game) + games2026 scores
-          and FanDuel lines (mostly loaded ~08:00 UTC = the morning line). Scores checked against
+          and FanDuel lines (one pull a day, mostly ~8 AM Eastern = the morning line; lines
+          saved after tip-off are dropped, `late_lines_2026`). Scores checked against
           ESPN (swapped fixed, wrong dropped). Location from collect.db kenpom_fanmatch (season
           2026), ESPN's neutral flag where fanmatch has no row.
   kp2027  collect.db games (this season; scores already repaired) + the game day's kenpom_norm
@@ -48,6 +49,8 @@ COLS = (["game_key", "source", "src_id", "season", "date", "home_team", "away_te
          "lg_total"] + H + A + HA_APL +
         ["line_spread", "spread_price_home", "spread_price_away", "line_total", "over_price",
          "under_price", "close_spread", "close_total", "score_check", "built_at"])
+LINE_COLS = ["line_spread", "spread_price_home", "spread_price_away", "line_total", "over_price",
+             "under_price"]
 SEMI_HOME = SITE_VALUE["semi_home"]
 ESPN_DIR = os.path.join(DATA_DIR, "raw", "espn")
 ESPN_URL = ("https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/"
@@ -292,6 +295,19 @@ def _apply_fanmatch(df, fm):
     return df
 
 
+def late_lines_2026(m):
+    """game_ids in games2026 whose odds were saved after tip-off (in-game lines; Nov 2025 only).
+
+    commence_time is Eastern. load_datetime has no zone: Eastern since the 2025-11-25 evening
+    commit, before that the clock of the machine that ran the script: the UTC server from
+    2025-11-21 evening, the owner's Central laptop until then."""
+    g = pd.read_sql("select game_id, load_datetime, commence_time from games2026", m)
+    saved = pd.to_datetime(g.load_datetime, format="mixed", errors="coerce")
+    tip = pd.to_datetime(g.commence_time, format="mixed", errors="coerce")
+    to_et = np.select([saved < "2025-11-21 12:00", saved < "2025-11-26"], [1, -5], 0)
+    return set(g.game_id[saved + pd.to_timedelta(to_et, unit="h") > tip])
+
+
 def build_kp2026(m, c, log=print):
     t = pd.read_sql("select * from setTarget2026", m)
     g = pd.read_sql("""select game_id, home_score, away_score, fd_home_spread, fd_home_spreadPrice,
@@ -307,6 +323,9 @@ def build_kp2026(m, c, log=print):
         "spread_price_away": t["fd_away_spreadPrice"], "line_total": t["fd_over"],
         "over_price": t["fd_overPrice"], "under_price": t["fd_underPrice"],
     })
+    late = df["src_id"].isin(late_lines_2026(m))
+    df.loc[late, LINE_COLS] = np.nan
+    log(f"kp2026: dropped the lines of {late.sum()} games saved after tip-off")
     for s in STATS:
         df[f"h_{s}"] = t[f"home_{s}"]
         df[f"a_{s}"] = t[f"away_{s}"]
