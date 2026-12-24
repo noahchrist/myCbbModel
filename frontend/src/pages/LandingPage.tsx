@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { todayCentral } from '../lib/time';
+import { watchStatusBarTap } from '../lib/statusBarTap';
 import SlatePanel from '../components/games/SlatePanel';
 import ModelsPanel from '../components/models/ModelsPanel';
 import AccountButton from '../components/auth/AccountButton';
@@ -282,6 +283,15 @@ const LandingPage = () => {
     const vp = viewportRef.current;
     if (vp) window.scrollTo({ top: window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12 });
   };
+
+  // iPhone: a tap on the status bar goes to the top of the Games / Models cards, not up to the hero. From there
+  // (or above), a tap goes to the top of the page as usual.
+  useEffect(() => watchStatusBarTap((from) => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const top = window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12;
+    if (from > top + 8) glideTo(top, 600, (x) => 1 - (1 - x) ** 3);
+  }), []);
 
   // The scroll cue glides down slowly (not the browser's quick smooth scroll) so the voxels visibly break apart.
   const scrollDown = () => {
