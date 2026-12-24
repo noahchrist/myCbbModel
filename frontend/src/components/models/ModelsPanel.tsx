@@ -16,7 +16,9 @@ import '../../styles/models.css';
  * scrolling) that drives every pick below it, My Models (rows that open in place), Community Picks and
  * Community Models. Only the builder replaces the page.
  */
-const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay: (d: string) => void }) => {
+const ModelsPanel = ({ day, today, onDay, buildAsk }: {
+  day: string; today: string; onDay: (d: string) => void; buildAsk: number; // buildAsk: opens the builder each time it goes up
+}) => {
   const [building, setBuilding] = useState(false);
   const [openIds, setOpenIds] = useState<number[]>([]);
   const [focusId, setFocusId] = useState<number | null>(null);   // the model to scroll to (opened from elsewhere)
@@ -29,6 +31,8 @@ const ModelsPanel = ({ day, today, onDay }: { day: string; today: string; onDay:
 
   // logged out, or someone else logged in
   useEffect(() => { setBuilding(false); setBuilt(null); setOpenIds([]); setFocusId(null); setCanCreate(null); }, [user?.id]);
+
+  useEffect(() => { if (buildAsk) setBuilding(true); }, [buildAsk]);
 
   const toggle = (id: number) => {
     setFocusId(null);

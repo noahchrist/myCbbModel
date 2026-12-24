@@ -5,6 +5,8 @@ import { watchStatusBarTap } from '../lib/statusBarTap';
 import SlatePanel from '../components/games/SlatePanel';
 import ModelsPanel from '../components/models/ModelsPanel';
 import AccountButton from '../components/auth/AccountButton';
+import WelcomePopup from '../components/auth/WelcomePopup';
+import { useAuth } from '../lib/auth';
 import HeroTicker from '../components/HeroTicker';
 import FlatHero, { HeroBoundary } from '../components/FlatHero';
 
@@ -213,6 +215,8 @@ const LandingPage = () => {
   const topOnly = ['top25', 'top50'].includes(params.get('filter') ?? ''); // top50 = old KenPom-filter links
   const toModels = !!(location.state as { toModels?: boolean } | null)?.toModels;
   const [tab, setTab] = useState<Tab>(toModels ? 'models' : 'games');
+  const [buildAsk, setBuildAsk] = useState(0);   // each increase opens the model builder
+  const { user, isNew, welcomed } = useAuth();
 
   // Games state lives in the URL (?date=&filter=&game=), so a game can be linked and Back works for days.
   const setParam = (k: string, v: string | null, push = false) => {
@@ -300,6 +304,18 @@ const LandingPage = () => {
   };
   // The hero's community-picks ticker: bring the Models card to the front and glide down to it.
   const openPicks = () => { setTab('models'); scrollDown(); };
+  // The welcome pop-up's two ways out. Both end at the top of the cards: slowly from the hero, quickly from below.
+  const toCards = () => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    let y = 0;   // its place in the page by offsets: from the hero the cards are still shifted by their entrance
+    for (let n: HTMLElement | null = vp; n; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
+    const top = y - BAR_H - 12;
+    if (window.scrollY < top) glideTo(top, 1600, (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2));
+    else glideTo(top, SWAP_MS, swapEase);
+  };
+  const startBuilding = () => { welcomed(); setTab('models'); setBuildAsk((n) => n + 1); toCards(); };
+  const explore = () => { welcomed(); toCards(); };
   // After a swap deep in a long list, bring the top of the stack (the new front card) into view.
   const onSwap = (t: Tab) => {
     setTab(t);
@@ -357,12 +373,13 @@ const LandingPage = () => {
                   onToggle={(id) => setParam('game', openId === id ? null : id)}
                   onLoaded={onSlateLoaded} />
               ),
-              models: <ModelsPanel day={day} today={today} onDay={(d) => setParam('date', d === today ? null : d, true)} />,
+              models: <ModelsPanel buildAsk={buildAsk} day={day} today={today} onDay={(d) => setParam('date', d === today ? null : d, true)} />,
             }} />
           </div>
         </div>
         <footer className="lp-footer">Data courtesy of KenPom, ESPN, and The Odds API. For entertainment purposes only.</footer>
       </section>
+      {isNew && user && <WelcomePopup username={user.username} onBuild={startBuilding} onExplore={explore} onClose={welcomed} />}
     </div>
   );
 };

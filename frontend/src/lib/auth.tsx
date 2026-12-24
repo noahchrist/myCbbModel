@@ -25,6 +25,8 @@ interface AuthState {
   logout: () => Promise<void>;
   changePassword: (current: string, next: string, confirm: string) => Promise<void>;
   openAuth: (mode?: AuthMode) => void;
+  isNew: boolean; // just created their account: the landing page shows the welcome pop-up
+  welcomed: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -36,6 +38,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<AuthMode | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [isNew, setIsNew] = useState(false);
 
   useEffect(() => {
     if (!notice) return;
@@ -61,19 +64,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const signup = useCallback(async (username: string, password: string, confirm: string) => {
     const r = await sendJSON<UserResponse>('POST', '/auth/signup', { username, password, confirm });
     setUser(r.user);
-    setNotice('Account created successfully.');
+    setIsNew(true);
   }, []);
   const logout = useCallback(async () => {
     try {
       await sendJSON('POST', '/auth/logout');
       setNotice('Logged out successfully.');
-    } finally { setUser(null); setModal(null); }
+    } finally { setUser(null); setModal(null); setIsNew(false); }
   }, []);
   const changePassword = useCallback(async (current: string, next: string, confirm: string) => {
     const r = await sendJSON<UserResponse>('POST', '/auth/change-password', { current, new: next, confirm });
     setUser(r.user);
     setNotice('Password changed successfully.');
   }, []);
+  const welcomed = useCallback(() => setIsNew(false), []);
   const openAuth = useCallback((mode: AuthMode = 'login') => setModal(mode), []);
 
   // A temporary password (set by the admin) must be replaced before anything else.
@@ -81,8 +85,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const shown: AuthMode | null = forced ? 'change' : modal;
 
   const value = useMemo(
-    () => ({ user, loading, login, signup, logout, changePassword, openAuth }),
-    [user, loading, login, signup, logout, changePassword, openAuth],
+    () => ({ user, loading, login, signup, logout, changePassword, openAuth, isNew, welcomed }),
+    [user, loading, login, signup, logout, changePassword, openAuth, isNew, welcomed],
   );
 
   return (
