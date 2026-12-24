@@ -16,6 +16,23 @@ from .store import ensure_schema
 VOID_AFTER = timedelta(days=3)   # no final score this long after tip: the pick is void (0 units)
 
 
+def close_values(r, c):
+    """(close_line, close_price, clv_pts, clv_prob) of pick r at the closing market c, or None."""
+    if r["bet_type"] == "spread" and c["spread"] is not None:
+        home = r["side"] == "home"
+        line = c["spread"] if home else -c["spread"]
+        price, other = ((c["spread_price_home"], c["spread_price_away"]) if home
+                        else (c["spread_price_away"], c["spread_price_home"]))
+    elif r["bet_type"] == "total" and c["total"] is not None:
+        line = c["total"]
+        price, other = ((c["over_price"], c["under_price"]) if r["side"] == "over"
+                        else (c["under_price"], c["over_price"]))
+    else:
+        return None
+    pts, prob = pricing.clv(r["bet_type"], r["side"], r["line"], r["market_prob"], line, price, other)
+    return line, price, pts, prob
+
+
 def grade(mconn, cconn, now=None):
     now = now or utc_now()
     rows = mconn.execute("""SELECT id, game_id, bet_type, side, line, price, market_prob, stake, close_line
@@ -39,22 +56,10 @@ def grade(mconn, cconn, now=None):
             continue
         sets, vals = [], []
         if r["close_line"] is None and r["game_id"] in closes:
-            c = closes[r["game_id"]]["close"]
-            if r["bet_type"] == "spread" and c["spread"] is not None:
-                home = r["side"] == "home"
-                line = c["spread"] if home else -c["spread"]
-                price, other = ((c["spread_price_home"], c["spread_price_away"]) if home
-                                else (c["spread_price_away"], c["spread_price_home"]))
-            elif r["bet_type"] == "total" and c["total"] is not None:
-                line = c["total"]
-                price, other = ((c["over_price"], c["under_price"]) if r["side"] == "over"
-                                else (c["under_price"], c["over_price"]))
-            else:
-                line = None
-            if line is not None:
-                pts, prob = pricing.clv(r["bet_type"], r["side"], r["line"], r["market_prob"], line, price, other)
+            cv = close_values(r, closes[r["game_id"]]["close"])
+            if cv:
                 sets += ["close_line = ?", "close_price = ?", "clv_pts = ?", "clv_prob = ?"]
-                vals += [line, price, pts, prob]
+                vals += cv
                 n_close += 1
         if g["home_score"] is not None and g["away_score"] is not None:
             res, units = pricing.grade(r["bet_type"], r["side"], r["line"], r["price"], r["stake"],

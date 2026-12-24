@@ -120,15 +120,21 @@ def _drop_sign_flips(rows):
 
 
 def _load_lines(conn, game_ids):
-    """{game_id: {book: [row, ...] in time order}} for the given games."""
+    """{game_id: {book: [row, ...] in time order}} for the given games, pre-game quotes only: pulled
+    before tip, or pulled just after it but last set by the book before it (the 15-minute job often
+    stores the closing quote a second or two after tip). Tip times can move after a row is stored, so
+    this is checked against the final one."""
     game_ids = list(game_ids)
     if not game_ids:
         return {}
     marks = ",".join("?" * len(game_ids))
     rows = conn.execute(
-        f"""SELECT game_id, book, pulled_at, home_spread, home_spreadPrice, away_spreadPrice,
-                   "over", overPrice, underPrice
-            FROM odds_lines WHERE game_id IN ({marks}) ORDER BY game_id, book, pulled_at""",
+        f"""SELECT o.game_id, o.book, o.pulled_at, o.home_spread, o.home_spreadPrice, o.away_spreadPrice,
+                   o."over", o.overPrice, o.underPrice
+            FROM odds_lines o JOIN games g ON g.game_id = o.game_id
+            WHERE o.game_id IN ({marks})
+              AND (o.pulled_at < g.commence_time_utc OR o.last_update <= g.commence_time_utc)
+            ORDER BY o.game_id, o.book, o.pulled_at""",
         game_ids,
     )
     out = {}

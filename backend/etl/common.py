@@ -239,7 +239,8 @@ FROM odds_lines o
 WHERE o.pulled_at = (SELECT MAX(x.pulled_at) FROM odds_lines x
                      WHERE x.game_id = o.game_id AND x.book = o.book)""",
         # Closing line per (game, book) = the book's latest row that has a line, once the game has
-        # tipped. Stored rows only ever hold pre-game quotes (live quotes are dropped at ingest).
+        # tipped. Live quotes are dropped at ingest, but a tip time can move earlier afterwards, so
+        # a row pulled after tip also needs a last_update at or before it.
         f"""
 CREATE VIEW odds_closing AS
 SELECT g.commence_time_utc, o.*
@@ -247,7 +248,8 @@ FROM games g
 JOIN odds_lines o ON o.game_id = g.game_id
 WHERE g.commence_time_utc <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
   AND o.pulled_at = (SELECT MAX(x.pulled_at) FROM odds_lines x
-                     WHERE x.game_id = o.game_id AND x.book = o.book AND {has_line})""",
+                     WHERE x.game_id = o.game_id AND x.book = o.book AND {has_line}
+                       AND (x.pulled_at < g.commence_time_utc OR x.last_update <= g.commence_time_utc))""",
         # One row per game: latest consensus across books, plus FanDuel/DraftKings columns under
         # the old names (fd_home_spread, dk_over, ...) the app used on games2026.
         f"""
