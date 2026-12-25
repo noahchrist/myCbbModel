@@ -16,10 +16,10 @@ import '../../styles/models.css';
  * scrolling) that drives every pick below it, My Models (rows that open in place), Community Picks and
  * Community Models. Only the builder replaces the page.
  */
-const ModelsPanel = ({ day, today, onDay, buildAsk }: {
-  day: string; today: string; onDay: (d: string) => void; buildAsk: number; // buildAsk: opens the builder each time it goes up
+const ModelsPanel = ({ day, today, onDay, building, setBuilding }: {
+  day: string; today: string; onDay: (d: string) => void; 
+  building: boolean; setBuilding: (b: boolean) => void; // held by the page: Back closes the builder
 }) => {
-  const [building, setBuilding] = useState(false);
   const [openIds, setOpenIds] = useState<number[]>([]);
   const [focusId, setFocusId] = useState<number | null>(null);   // the model to scroll to (opened from elsewhere)
   const [listKey, setListKey] = useState(0);   // reload the lists after a create / delete
@@ -30,9 +30,7 @@ const ModelsPanel = ({ day, today, onDay, buildAsk }: {
   const { user, loading, openAuth } = useAuth();
 
   // logged out, or someone else logged in
-  useEffect(() => { setBuilding(false); setBuilt(null); setOpenIds([]); setFocusId(null); setCanCreate(null); }, [user?.id]);
-
-  useEffect(() => { if (buildAsk) setBuilding(true); }, [buildAsk]);
+  useEffect(() => { setBuilding(false); setBuilt(null); setOpenIds([]); setFocusId(null); setCanCreate(null); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id: number) => {
     setFocusId(null);

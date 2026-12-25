@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { todayCentral } from '../lib/time';
 import { watchStatusBarTap } from '../lib/statusBarTap';
+import { useBackToClose } from '../lib/useBackToClose';
 import SlatePanel from '../components/games/SlatePanel';
 import ModelsPanel from '../components/models/ModelsPanel';
 import AccountButton from '../components/auth/AccountButton';
@@ -214,30 +215,39 @@ const LandingPage = () => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [docked, setDocked] = useState(false);
   const scatter = useRef(0);
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const location = useLocation();
   const today = todayCentral();
-  const dateParam = params.get('date');
-  const day = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
-  const openId = params.get('game');
-  const topOnly = ['top25', 'top50'].includes(params.get('filter') ?? ''); // top50 = old KenPom-filter links
+  // The day, filter and open game start from the URL (a link or a refresh) and are written back to it below.
+  const [picked, setPicked] = useState(() => {   // null = today, also after midnight
+    const d = params.get('date');
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+  });
+  const day = picked ?? today;
+  const [openId, setOpenId] = useState(() => params.get('game'));
+  const [topOnly, setTopOnly] = useState(() => ['top25', 'top50'].includes(params.get('filter') ?? '')); // top50 = old KenPom-filter links
+  const onDay = (d: string) => { setPicked(d === today ? null : d); setOpenId(null); };
   const toModels = !!(location.state as { toModels?: boolean } | null)?.toModels;
   // A refresh keeps the card that was in front; a link to a day, filter or game opens Games.
   const [tab, setTab] = useState<Tab>(() => {
-    const linked = params.has('game') || params.has('date') || params.has('filter') || !!location.state;
+    const linked = params.has('game') || params.has('date') || params.has('filter')
+      || !!(location.state as { toGames?: boolean } | null)?.toGames || toModels;
     return (isReload() || !linked ? savedTab() : null) ?? (toModels && !isReload() ? 'models' : 'games');
   });
   useEffect(() => { try { sessionStorage.setItem(TAB_KEY, tab); } catch { /* storage blocked: a refresh shows Games */ } }, [tab]);
-  const [buildAsk, setBuildAsk] = useState(0);   // each increase opens the model builder
+  const [building, setBuilding] = useState(false);   // the model builder is open
   const { user, isNew, welcomed } = useAuth();
 
-  // Games state lives in the URL (?date=&filter=&game=), so a game can be linked and Back works for days.
-  const setParam = (k: string, v: string | null, push = false) => {
-    const p = new URLSearchParams(params);
-    if (v === null) p.delete(k); else p.set(k, v);
-    if (k === 'date') p.delete('game');
-    setParams(p, { replace: !push, preventScrollReset: true });
-  };
+  // Back closes what is open on the front card (lib/useBackToClose.ts).
+  const query = new URLSearchParams();
+  if (day !== today) query.set('date', day);
+  if (topOnly) query.set('filter', 'top25');
+  if (openId) query.set('game', openId);
+  useBackToClose(
+    tab === 'games' ? !!openId : building,
+    () => (tab === 'games' ? setOpenId(null) : setBuilding(false)),
+    query.size ? `?${query}` : '',
+  );
 
   // A sideways trackpad swipe switches cards here, so turn off the browser's swipe-to-go-back on this page
   // (with nothing to scroll sideways, every horizontal swipe would otherwise count as back / forward).
@@ -328,7 +338,7 @@ const LandingPage = () => {
     if (window.scrollY < top) glideTo(top, 1600, (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2));
     else glideTo(top, SWAP_MS, swapEase);
   };
-  const startBuilding = () => { welcomed(); setTab('models'); setBuildAsk((n) => n + 1); toCards(); };
+  const startBuilding = () => { welcomed(); setTab('models'); setBuilding(true); toCards(); };
   const explore = () => { welcomed(); toCards(); };
   // After a swap deep in a long list, bring the top of the stack (the new front card) into view.
   const onSwap = (t: Tab) => {
@@ -382,12 +392,12 @@ const LandingPage = () => {
             <CardStack front={tab} onSwap={onSwap} stackRef={viewportRef} cards={{
               games: (
                 <SlatePanel day={day} today={today} topOnly={topOnly} openId={openId}
-                  onDay={(d) => setParam('date', d === today ? null : d, true)}
-                  onFilter={(top) => setParam('filter', top ? 'top25' : null)}
-                  onToggle={(id) => setParam('game', openId === id ? null : id)}
+                  onDay={onDay}
+                  onFilter={setTopOnly}
+                  onToggle={(id) => setOpenId(openId === id ? null : id)}
                   onLoaded={onSlateLoaded} />
               ),
-              models: <ModelsPanel buildAsk={buildAsk} day={day} today={today} onDay={(d) => setParam('date', d === today ? null : d, true)} />,
+              models: <ModelsPanel day={day} today={today} onDay={onDay} building={building} setBuilding={setBuilding} />,
             }} />
           </div>
         </div>
