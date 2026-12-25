@@ -1,8 +1,6 @@
-import { Routes, Route, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AuthProvider, useAuth } from './lib/auth';
-import Layout from './components/Layout';
+import { Routes, Route, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { AuthProvider } from './lib/auth';
 import LandingPage from './pages/LandingPage';
-import AccountPage from './pages/AccountPage';
 
 /** The Games tab moved onto the landing page: /games[/:date]?game=&filter= -> /?date=&game=&filter=. */
 const GamesRedirect = () => {
@@ -14,31 +12,15 @@ const GamesRedirect = () => {
   return <Navigate to={q ? `/?${q}` : '/'} state={{ toGames: true }} replace />;
 };
 
-/** The Models tab lives on the landing page now; only the account page stays at /models/account. */
-const ToModels = () => <Navigate to="/" state={{ toModels: true }} replace />;
-
-const Account = () => {
-  const { user, loading } = useAuth();
-  const navigate = useNavigate();
-  if (loading) return null;
-  return user ? <AccountPage onLogout={() => navigate('/')} /> : <ToModels />;
-};
-
 const App = () => (
   <AuthProvider>
     <Routes>
-      {/* The landing page is full-screen, without the site header. */}
+      {/* One page. Old /games and /models links land on their card; anything else goes to the top. */}
       <Route index element={<LandingPage />} />
       <Route path="games" element={<GamesRedirect />} />
       <Route path="games/:date" element={<GamesRedirect />} />
-      {/* old email-confirmation link target (accounts no longer use email) */}
-      <Route path="auth/verified" element={<Navigate to="/" replace />} />
-      <Route element={<Layout />}>
-        <Route path="models" element={<ToModels />} />
-        <Route path="models/account" element={<Account />} />
-        <Route path="models/:section" element={<ToModels />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
+      <Route path="models/*" element={<Navigate to="/" state={{ toModels: true }} replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </AuthProvider>
 );

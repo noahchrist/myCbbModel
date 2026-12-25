@@ -83,6 +83,15 @@ def today_central():
     return datetime.now(CENTRAL).date().isoformat()
 
 
+def parse_day(s):
+    """YYYY-MM-DD from a request -> date; ValueError if it isn't one or is outside 2000-2100 (day arithmetic
+    and time zones overflow at the ends of the calendar)."""
+    d = date_cls.fromisoformat(s)
+    if d.isoformat() != s or not 2000 <= d.year <= 2100:
+        raise ValueError(s)
+    return d
+
+
 def central_day_bounds(day):
     """UTC [start, end) of a Central-time calendar day, as stored-timestamp strings."""
     d = date_cls.fromisoformat(day)

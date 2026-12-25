@@ -658,7 +658,7 @@
   .t-short { display: inline; }
 }
 @media (max-width: 768px) {
-  .sp-toolbar { flex-direction: column; align-items: stretch; }
+  .sp-toolbar { flex-direction: column; flex-wrap: nowrap; align-items: stretch; } /* wrapping would let the day row grow past the card */
   .sp-daynav { justify-content: space-between; }
   .sp-day { flex: 1; min-width: 0; }
   .sp-day-btn { min-width: 0; width: 100%; }

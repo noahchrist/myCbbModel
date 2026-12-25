@@ -38,7 +38,7 @@
     "vite": "^7.1.7"
   },
   "allowScripts": {
-    "esbuild@0.25.10": true,
+    "esbuild@0.28.2": true,
     "fsevents@2.3.3": true
   }
 }

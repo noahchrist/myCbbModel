@@ -94,6 +94,7 @@
 
 .mp-title { grid-column: 1 / -1; margin: 0; font-size: 1.35rem; font-weight: 700; text-align: center; }
 .mp-out { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.75rem; margin: 0 4px; }
+.mp-out-create { text-transform: none; letter-spacing: normal; }
 .mp-out p { margin: 0; flex: 1 1 16rem; }
 
 /* ---------------------------------------------------------------- community picks */

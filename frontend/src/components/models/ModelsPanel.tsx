@@ -95,7 +95,7 @@ const ModelsPanel = ({ day, today, onDay, buildAsk }: {
           <div className="mp-out">
             <p>Log in to see your models or build one.</p>
             <button className="mp-switch mp-orange" onClick={() => openAuth('login')}>Log in</button>
-            <button className="sp-pill" onClick={() => openAuth('signup')}>Create account</button>
+            <button className="sp-pill mp-out-create" onClick={() => openAuth('signup')}>Create account</button>
           </div>
         )}
         {limitNote && (

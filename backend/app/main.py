@@ -1,6 +1,6 @@
-from fastapi import FastAPI, Depends, HTTPException
-from datetime import date as _date
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import sys
 print("USING PYTHON:", sys.executable)
@@ -8,17 +8,9 @@ print("USING PYTHON:", sys.executable)
 
 from . import paths  # noqa: F401  (loads <repo>/.env before anything reads the environment)
 from . import auth
-from .auth import User, current_user
-from .games import get_games_by_date
 from . import pregame
 from . import models_api
 from .engine.store import ensure_schema as ensure_engine_schema
-from .models import (
-    get_model_names, get_user_models, create_model,
-    get_community_models, delete_model, get_model_history, get_todays_top_picks, get_model_daily_picks,
-    get_top_picks_performance, get_all_models_performance, get_season_summary, ModelCreate
-)
-
 
 app = FastAPI()
 auth.ensure_auth_schema()
@@ -41,12 +33,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Game endpoints
-@app.get("/games/{date}")
-async def games_by_date(date: str):
-    return await get_games_by_date(date)
+# Input nothing can store: text that isn't valid Unicode, a number too big for SQLite. The caller's mistake, not a 500.
+@app.exception_handler(UnicodeEncodeError)
+@app.exception_handler(OverflowError)
+def bad_input(request, exc):
+    return JSONResponse({"detail": "Invalid input"}, status_code=400)
 
-# Model endpoints
 # Games tab (reads collect.db). Plain `def`: FastAPI runs these in a worker thread.
 @app.get("/slate/{date}")
 def slate(date: str):
@@ -54,7 +46,7 @@ def slate(date: str):
     if date == "today":
         date = pregame.today_central()
     try:
-        _date.fromisoformat(date)
+        pregame.parse_day(date)
     except ValueError:
         raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
     return pregame.get_slate(date)
@@ -65,49 +57,3 @@ def pregame_analysis(game_id: str):
         return pregame.get_pregame(game_id)
     except pregame.NotFound:
         raise HTTPException(status_code=404, detail="game not found")
-
-# Legacy model endpoints (season-2026 / March Madness tables), kept until the new Models tab ships.
-@app.get("/model-names")
-async def model_names():
-    return await get_model_names()
-
-@app.get("/user-models")
-async def user_models(user: User = Depends(current_user)):
-    return await get_user_models(user.id)
-
-@app.post("/create-model")
-async def create_new_model(request: ModelCreate, user: User = Depends(current_user)):
-    return await create_model(request, user.id)
-
-@app.get("/community-models")
-async def community_models():
-    return await get_community_models()
-
-@app.get("/todays-top-picks")
-async def todays_top_picks(date: str):
-    return await get_todays_top_picks(date)
-
-@app.get("/model-history/{model_id}")
-async def model_history(model_id: int):
-    """Public: any model's graded picks (community models included)."""
-    return await get_model_history(model_id)
-
-@app.delete("/delete-model/{model_id}")
-async def delete_user_model(model_id: int, user: User = Depends(current_user)):
-    return await delete_model(model_id, user.id)
-
-@app.get("/model-daily-picks/{model_id}")
-async def model_daily_picks(model_id: int, date: str, user: User = Depends(current_user)):
-    return await get_model_daily_picks(date, model_id, user.id)
-
-@app.get("/top-picks-performance")
-async def top_picks_performance():
-    return await get_top_picks_performance()
-
-@app.get("/all-models-performance")
-async def all_models_performance():
-    return await get_all_models_performance()
-
-@app.get("/season-summary")
-async def season_summary():
-    return await get_season_summary()

@@ -18,7 +18,15 @@ const BAR_H = 56;                     // docked bar height (px), matches .lp-bar
 const DOCK_FROM = 520, DOCK_TO = 380; // stack's distance from the top (px) where the bar starts / finishes dropping in
 const SWAP_MS = 700;
 const CUE_OFFSET = 'calc(46px + clamp(10px, 2.5vh, 24px))'; // the scroll cue sits just above the picks strip
+const TAB_KEY = 'wr-tab';             // sessionStorage: the card in front, so a refresh keeps it
+const DOCKED_KEY = 'wr-docked';       // sessionStorage: '1' while down at the cards, so a refresh returns there
 const TITLE: Record<Tab, string> = { games: 'Games', models: 'Models' };
+
+const savedTab = (): Tab | null => {
+  try { return sessionStorage.getItem(TAB_KEY) === 'models' ? 'models' : null; } catch { return null; }
+};
+const savedDocked = () => { try { return sessionStorage.getItem(DOCKED_KEY) === '1'; } catch { return false; } };
+const isReload = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
 
 /** True if the event started inside something that scrolls sideways (a wide table): leave the swipe to it. */
 const inSideScroller = (el: EventTarget | null, stop: HTMLElement) => {
@@ -214,7 +222,12 @@ const LandingPage = () => {
   const openId = params.get('game');
   const topOnly = ['top25', 'top50'].includes(params.get('filter') ?? ''); // top50 = old KenPom-filter links
   const toModels = !!(location.state as { toModels?: boolean } | null)?.toModels;
-  const [tab, setTab] = useState<Tab>(toModels ? 'models' : 'games');
+  // A refresh keeps the card that was in front; a link to a day, filter or game opens Games.
+  const [tab, setTab] = useState<Tab>(() => {
+    const linked = params.has('game') || params.has('date') || params.has('filter') || !!location.state;
+    return (isReload() || !linked ? savedTab() : null) ?? (toModels && !isReload() ? 'models' : 'games');
+  });
+  useEffect(() => { try { sessionStorage.setItem(TAB_KEY, tab); } catch { /* storage blocked: a refresh shows Games */ } }, [tab]);
   const [buildAsk, setBuildAsk] = useState(0);   // each increase opens the model builder
   const { user, isNew, welcomed } = useAuth();
 
@@ -276,11 +289,12 @@ const LandingPage = () => {
 
   // Arriving on a link to a day or the filter (or from an old /games URL or the site header): skip the hero
   // and go to the games once they have loaded, when the page is long enough to scroll there. A linked game
-  // (?game=) scrolls its own row into view instead.
+  // (?game=) scrolls its own row into view instead. A refresh down at the cards does the same, for either card.
   const pendingScroll = useRef(
     !params.has('game') &&
-    (params.has('date') || params.has('filter') || toModels || !!(location.state as { toGames?: boolean } | null)?.toGames),
+    (params.has('date') || params.has('filter') || toModels || !!(location.state as { toGames?: boolean } | null)?.toGames || (isReload() && savedDocked())),
   );
+  useEffect(() => { try { sessionStorage.setItem(DOCKED_KEY, docked ? '1' : '0'); } catch { /* storage blocked */ } }, [docked]);
   const onSlateLoaded = () => {
     if (!pendingScroll.current) return;
     pendingScroll.current = false;

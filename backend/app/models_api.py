@@ -34,7 +34,7 @@ def _day(d):
     if d == "today":
         return common.today_central()
     try:
-        date_cls.fromisoformat(d)
+        pregame.parse_day(d)
     except ValueError:
         raise HTTPException(400, "date must be YYYY-MM-DD")
     return d
