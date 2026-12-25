@@ -59,7 +59,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const login = useCallback(async (username: string, password: string) => {
     const r = await sendJSON<UserResponse>('POST', '/auth/login', { username, password });
     setUser(r.user);
-    setNotice('Logged in successfully.');
+    setNotice(r.user ? `Welcome back, ${r.user.username}!` : null);
   }, []);
   const signup = useCallback(async (username: string, password: string, confirm: string) => {
     const r = await sendJSON<UserResponse>('POST', '/auth/signup', { username, password, confirm });

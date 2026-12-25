@@ -39,6 +39,30 @@ const CommunityCard = ({ stats: s, series }: { stats: AllModelsData['community']
   </li>
 );
 
+/** Last season's totals, final: fixed numbers (that season's models are gone), kept at the bottom for the record
+ *  and styled as archive pages. The logo's lifter, in greys (.am-past .lf drops its skin tone too). */
+const PAST = [
+  { title: '2025-2026 All Models', record: '4448-3479', pct: '56.1%', roi: '8.7%', bet: '15379.50', won: '+1339.22' },
+  { title: '2025-2026 Community Picks', record: '199-148', pct: '57.3%', roi: '9.0%', bet: '347.00', won: '+31.12' },
+];
+const PAST_COLORS = { hair: '#1c1c1c', weights: '#2e2e2e', belt: '#f2f2f2', accent: '#2e2e2e', character: 'press' };
+
+const LastSeason = () => PAST.map((c) => (
+  <section key={c.title} className="am-card am-past" aria-label={`${c.title}, final record`}>
+    <Lifter colors={PAST_COLORS} size={50} className="am-lifter" />
+    <div className="am-head">
+      <span className="am-name">{c.title}</span>
+      <span className="am-owner">weightroom.io</span>
+    </div>
+    <dl className="mp-tiles am-tiles">
+      <div><dt>Record</dt><dd>{c.record} <span className="am-sub">{c.pct}</span></dd></div>
+      <div><dt>ROI</dt><dd>{c.roi}</dd></div>
+      <div><dt>Units bet</dt><dd>{c.bet}</dd></div>
+      <div><dt>Units won</dt><dd>{c.won}</dd></div>
+    </dl>
+  </section>
+));
+
 /**
  * Every active model's season so far, as cards (best ROI first, the top three in gold / silver / bronze),
  * after two full-width summaries: All Models (every pick of every model) and Community Picks (record and
@@ -58,7 +82,7 @@ const AllModels = ({ onOpen }: { onOpen: (id: number) => void }) => {
     return () => ctl.abort();
   }, [user?.id]);
 
-  if (error) return <p className="lp-empty">Couldn't load the models ({error}).</p>;
+  if (error) return <div className="am"><p className="lp-empty">Couldn't load the models ({error}).</p><LastSeason /></div>;
   if (!data) return <p className="lp-empty">Loading models…</p>;
 
   return (
@@ -92,6 +116,7 @@ const AllModels = ({ onOpen }: { onOpen: (id: number) => void }) => {
           );
         })}
       </ul>
+      <LastSeason />
     </div>
   );
 };

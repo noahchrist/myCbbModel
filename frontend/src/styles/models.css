@@ -349,6 +349,21 @@
   50% { background-position: 0 0, 0 0, 0% 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mp-scope .mc-themed.am-medal { animation: none; } }
+/* last season's final records: aged-paper archive cards with a grey lifter, no live colours */
+.mp-scope .am-past {
+  --past: #7A5A34;
+  position: relative; margin-top: 1.4rem; border: 1px solid #C9B48C; outline: 1px solid #C9B48C; outline-offset: -6px; padding: 1.1rem 1.3rem 1.2rem;
+  background: linear-gradient(135deg, #F8F0DC, #EFE2C4); box-shadow: 0 4px 12px rgba(90, 66, 38, 0.18); color: #4A3720;
+}
+.mp-scope .am-past + .am-past { margin-top: 0.9rem; }
+.am-past .lf { filter: grayscale(1); }
+.am-past .am-owner, .am-past .mp-tiles dt, .am-past .am-sub { color: var(--past); }
+.am-past .mp-tiles.am-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.am-past .mp-tiles > div { border: 1px dashed #C9B48C; background: rgba(255, 252, 243, 0.55); }
+.am-past .mp-tiles dd { color: inherit; }
+@media (max-width: 700px) {
+  .am-past .mp-tiles.am-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .am-mine { outline: 2px solid var(--primary); outline-offset: -2px; padding: 0; }
 .am-open {
   display: flex; flex-direction: column; gap: 0.6rem; width: 100%; height: 100%; padding: 1rem 1.1rem;
