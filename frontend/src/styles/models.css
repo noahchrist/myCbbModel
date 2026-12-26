@@ -387,7 +387,12 @@
 .mp-chart-empty { margin: 0; font-size: 0.85rem; }
 .mp-tiles.am-tiles.am-tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mp-tiles.am-tiles-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@media (max-width: 700px) { .mp-tiles.am-tiles-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .mp-tiles.am-tiles-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* "Beat close" takes two lines rather than being cut off; the second row's numbers stay level */
+  .am-tiles-row dt { white-space: normal; }
+  .am-tiles-row > div:nth-child(n + 4) { display: flex; flex-direction: column; justify-content: space-between; }
+}
 /* model cards (always) and the All Models card (phones): 3 rows of 2, record / ROI, units bet / units won,
    CLV / beat close, so every label fits on one line */
 .am-card.mc-themed .mp-tiles.am-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }

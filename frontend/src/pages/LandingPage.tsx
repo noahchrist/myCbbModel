@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { formatStamp, todayCentral } from '../lib/time';
+import { formatStamp, isDay, todayCentral } from '../lib/time';
 import { watchStatusBarTap } from '../lib/statusBarTap';
 import { useBackToClose } from '../lib/useBackToClose';
 import SlatePanel from '../components/games/SlatePanel';
@@ -219,9 +219,9 @@ const LandingPage = () => {
   const location = useLocation();
   const today = todayCentral();
   // The day, filter and open game start from the URL (a link or a refresh) and are written back to it below.
-  const [picked, setPicked] = useState(() => {   // null = today, also after midnight
+  const [picked, setPicked] = useState(() => {   // null = today, also after midnight; a date that doesn't exist opens today
     const d = params.get('date');
-    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+    return isDay(d) ? d : null;
   });
   const day = picked ?? today;
   const [openId, setOpenId] = useState(() => params.get('game'));

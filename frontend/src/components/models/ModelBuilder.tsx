@@ -144,7 +144,7 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
               </li>
             ))}
             <li className="mp-trust">
-              <label htmlFor="sl-trust">Market Trust</label>
+              <label htmlFor="sl-trust">Market trust</label>
               <input id="sl-trust" type="range" min={0} max={10} step={1} value={marketTrust(settings.trust)}
                 onChange={(e) => set({ trust: marketTrust(Number(e.target.value)) })} />
               <output>{marketTrust(settings.trust)}</output>

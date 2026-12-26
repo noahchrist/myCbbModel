@@ -4,7 +4,7 @@ import '../../styles/auth.css';
 
 export type AuthMode = 'login' | 'signup' | 'change';
 
-const TITLES: Record<AuthMode, string> = { login: 'Log in', signup: 'Create Account', change: 'Change Password' };
+const TITLES: Record<AuthMode, string> = { login: 'Log in', signup: 'Create account', change: 'Change Password' };
 const MIN_PASSWORD = 8; // matches backend/app/auth.py
 
 /**
@@ -96,7 +96,7 @@ const AuthModal = ({ mode, forced, onMode, onClose }: {
           <>
             <p className="auth-toggle">
               Don't have an account?
-              <button type="button" className="link-btn" onClick={() => onMode('signup')}>Create Account</button>
+              <button type="button" className="link-btn" onClick={() => onMode('signup')}>Create account</button>
             </p>
             <p className="auth-note">Forgot your password? Ask the site admin to reset it.</p>
           </>

@@ -18,6 +18,10 @@ export const addDays = (day: string, n: number): string => {
   return t.toISOString().slice(0, 10);
 };
 
+/** Whether a string is a real calendar day: "2026-12-26", not "2026-13-45" or "2026-02-30". */
+export const isDay = (s: string | null | undefined): s is string =>
+  !!s && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(s) && addDays(s, 0) === s;
+
 // A plain day string has no time zone; format it as UTC so it never shifts.
 const asDay = (day: string) => new Date(`${day}T12:00:00Z`);
 
