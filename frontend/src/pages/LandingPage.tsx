@@ -43,9 +43,9 @@ const inSideScroller = (el: EventTarget | null, stop: HTMLElement) => {
  * showing its title. Clicking it, or swiping sideways (touch or trackpad), shuffles it to the front:
  * the front card slides out to the side and tucks in behind while the back card moves forward.
  *
- * Each card keeps its own height. A back card taller than the front one is cut to the front card's height
- * (max-height + overflow hidden), so it never sticks out below or lengthens the page. During a swap both cards'
- * max-heights animate from where they were to where they end up, so the page grows or shrinks smoothly with them.
+ * The front card keeps its own height; the back one is given the same (overflow hidden), cut or stretched, so its
+ * edge shows all the way down and it never sticks out below or lengthens the page. During a swap both cards'
+ * heights animate from where they were to where they end up, so the page grows or shrinks smoothly with them.
  */
 const BACKDROP_EDGE = '#E2EFFA'; // = --lp-edge in games.css: the backdrop fades to it at the top and bottom edges
 const SWAP_EASE: [number, number, number, number] = [0.4, 0, 0.2, 1];
@@ -91,13 +91,12 @@ const CardStack = ({ front, onSwap, stackRef, cards }: {
   const back: Tab = front === 'games' ? 'models' : 'games';
   const animating = useRef(false);
 
-  /** Cut the back card to the front card's height (or leave it if it is shorter). */
+  /** Give the back card the front card's height, cut or stretched: it starts higher, so it ends just above the front's bottom. */
   const fit = () => {
     const f = els.current[front], b = els.current[back];
     if (!f || !b || animating.current) return;
-    f.style.maxHeight = ''; f.style.overflow = '';
-    const natural = b.scrollHeight + 2;   // its content height (+ border), whatever max-height it has now
-    b.style.maxHeight = natural > f.offsetHeight ? `${f.offsetHeight}px` : '';
+    f.style.height = ''; f.style.overflow = '';
+    b.style.height = `${f.offsetHeight}px`;
   };
 
   const snap = (t: Tab): Snap => {
@@ -121,9 +120,10 @@ const CardStack = ({ front, onSwap, stackRef, cards }: {
     animating.current = false;
     const out = els.current[back], inn = els.current[front];
     if (!b || !out || !inn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { fit(); return; }
-    // final heights: the new front at its full height, the new back cut to it
-    out.style.maxHeight = ''; inn.style.maxHeight = '';
-    const innH = inn.offsetHeight, outH = Math.min(out.scrollHeight + 2, innH);
+    // final heights: the new front at its full height, the new back the same
+    inn.style.height = '';
+    const innH = inn.offsetHeight;
+    out.style.height = `${innH}px`;
     const o = snap(back), i = snap(front);
     const ob = b.cards[back], ib = b.cards[front];
     const odx = ob.left - o.left, ody = ob.top - o.top, idx = ib.left - i.left, idy = ib.top - i.top;
@@ -133,14 +133,14 @@ const CardStack = ({ front, onSwap, stackRef, cards }: {
     inn.style.overflow = 'hidden';
     const done = () => { animating.current = false; fit(); };
     out.animate([
-      { transform: `translate(${odx}px, ${ody}px)`, maxHeight: `${ob.h}px`, zIndex: 3 },
+      { transform: `translate(${odx}px, ${ody}px)`, height: `${ob.h}px`, zIndex: 3 },
       { transform: `translate(${odx * 0.5 + swing}px, ${ody * 0.5 + 18}px) rotate(${b.dir * 3}deg)`, zIndex: 3, offset: 0.45 },
       { transform: `translate(${swing * 0.75}px, 10px) rotate(${b.dir * 2}deg)`, zIndex: 0, offset: 0.46 },
-      { transform: 'none', maxHeight: `${outH}px`, zIndex: 0 },
+      { transform: 'none', height: `${innH}px`, zIndex: 0 },
     ], timing).finished.then(done, done);
     inn.animate([
-      { transform: `translate(${idx}px, ${idy}px) scale(0.985)`, maxHeight: `${ib.h}px`, zIndex: 1 },
-      { transform: 'none', maxHeight: `${innH}px`, zIndex: 2 },
+      { transform: `translate(${idx}px, ${idy}px) scale(0.985)`, height: `${ib.h}px`, zIndex: 1 },
+      { transform: 'none', height: `${innH}px`, zIndex: 2 },
     ], timing);
   }, [front]); // eslint-disable-line react-hooks/exhaustive-deps
 

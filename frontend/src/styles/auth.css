@@ -69,5 +69,8 @@
 .wp-tabs > div { padding: 0.7rem 0.9rem; border-radius: 10px; background: var(--lighter); }
 .wp-tabs dt { font-weight: 700; }
 .wp-tabs dd { margin: 0.2rem 0 0; font-size: 0.9rem; line-height: 1.45; }
+.wp-intro .wp-tabs { margin: 1rem 0; gap: 0.5rem; }
+.wp-intro .wp-tabs dd, .wp-intro .mp-popup-msg { font-size: 0.85rem; }
+.wp-intro .wp-tabs dt { font-size: 0.95rem; }
 .wp-actions { display: grid; gap: 0.6rem; margin-top: 1.2rem; }
 .wp-actions .mp-switch.mp-orange, .wp-actions .mp-btn-cancel { padding: 0.6rem 1rem; font-size: 0.95rem; }

@@ -55,7 +55,7 @@ const ModelsPanel = ({ day, today, onDay, building, setBuilding }: {
         <div className="sp-toolbar mp-toolbar">
           <button className="sp-pill" onClick={() => setBuilding(false)}>← Models</button>
         </div>
-        <ModelBuilder onCreated={setBuilt} />
+        <ModelBuilder onCreated={setBuilt} onCancel={() => setBuilding(false)} />
       </div>
       {popup}
       </>

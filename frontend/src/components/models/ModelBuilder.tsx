@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getJSON, sendJSON } from '../../lib/api';
 import { formatDayShort } from '../../lib/time';
 import HelpTip from '../games/HelpTip';
+import BuildIntro from './BuildIntro';
 import type { BaseKey, Meta, ModelSummary, Preview, RiskKey, Settings } from '../../lib/models';
 import { marketTrust, pct, pts, record, signedPct, tone, units } from '../../lib/models';
 
@@ -34,8 +35,9 @@ const Curve = ({ data }: { data: Preview['curve'] }) => {
 };
 
 /** Build a model: name, training dataset, sliders, market trust, betting style, with a live backtest on this season.
- *  The explanations live in the HelpTips (hidden for now), not on the page. */
-const ModelBuilder = ({ onCreated }: { onCreated: (m: ModelSummary) => void }) => {
+ *  Opens with the BuildIntro pop-up; the longer explanations live in the HelpTips (hidden for now). */
+const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) => void; onCancel: () => void }) => {
+  const [intro, setIntro] = useState(true);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [name, setName] = useState('');
@@ -66,8 +68,10 @@ const ModelBuilder = ({ onCreated }: { onCreated: (m: ModelSummary) => void }) =
     return () => window.clearTimeout(timer.current);
   }, [base, settings]);
 
+  const introPopup = intro && <BuildIntro onStart={() => setIntro(false)} onCancel={onCancel} />;
+
   if (error && !meta) return <p className="lp-empty">Couldn't load the builder ({error}).</p>;
-  if (!meta || !settings) return <p className="lp-empty">Loading…</p>;
+  if (!meta || !settings) return <><p className="lp-empty">Loading…</p>{introPopup}</>;
 
   const set = (patch: Partial<Settings>) => setSettings({ ...settings, ...patch });
   const setSlider = (k: string, v: number) => set({ sliders: { ...settings.sliders, [k]: v } });
@@ -83,6 +87,7 @@ const ModelBuilder = ({ onCreated }: { onCreated: (m: ModelSummary) => void }) =
   };
 
   return (
+    <>
     <div className="mp-builder">
       <h2 className="mp-title">Build Your Model</h2>
       <div className="mp-build-main">
@@ -194,6 +199,8 @@ const ModelBuilder = ({ onCreated }: { onCreated: (m: ModelSummary) => void }) =
         </div>
       </aside>
     </div>
+    {introPopup}
+    </>
   );
 };
 

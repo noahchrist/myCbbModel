@@ -215,7 +215,7 @@
 .lp-bar-title:focus-visible { outline: 2px dashed var(--lp-ink); outline-offset: 4px; }
 /* Games and Models as two stacked cards (CardStack in LandingPage). The front card is in the page flow; the
    back one is as wide, shifted up by --peek-y and right by --peek-x, so its title strip and right edge peek
-   out. Each keeps its own height; CardStack trims a taller back card to the front's height with max-height (animated during a swap).
+   out. The front keeps its own height; CardStack gives the back one the same, cut or stretched (animated during a swap).
    Clicking the back card or swiping sideways shuffles it to the front (the animation is in CardStack). */
 .lp-stack {
   --peek-x: 30px;
