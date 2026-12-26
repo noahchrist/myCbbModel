@@ -48,7 +48,7 @@ const Empty = ({ text }: { text: string }) => <div className="chart-empty">{text
  *  (actual margin − expected margin). Total: the game total minus the over/under. The line is the
  *  0 axis; green = covered (covered the spread / went over), red = missed. */
 export const VsLineChart = ({ entries, market }: { entries: LogEntry[]; market: 'spread' | 'total' }) => {
-  if (!entries.length) return <Empty text="No completed games yet" />;
+  if (!entries.length) return <Empty text="No data yet" />;
   const data = gameRows(entries).map(r => ({ ...r, vs: market === 'spread' ? r.cover_margin : r.total_vs_line }));
   // round ticks that always include 0: 5, 10 or 20 apart, at most 6 steps
   const vals = data.map(d => d.vs ?? 0);
@@ -162,7 +162,7 @@ export const MovementChart = ({ points, endAt, homeName }: { points: MovementPoi
       <Switch small label="Market" value={market} onChange={setMarket} options={[['spread', 'Spread'], ['total', 'Total']]} />
     </h3>
   );
-  if (series.length < 2) return <div>{head}<Empty text="Not enough line history yet" /></div>;
+  if (series.length < 2) return <div>{head}<Empty text="No data yet" /></div>;
   // carry the last line through to tip / now, so the line spans the whole window
   const last = series[series.length - 1];
   const data = endAt > last.ms ? [...series, { ...last, ms: endAt, t: new Date(endAt).toISOString() }] : series;

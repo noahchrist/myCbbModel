@@ -8,6 +8,7 @@ import ModelBuilder from './ModelBuilder';
 import AllModels from './AllModels';
 import BuildPopup from './BuildPopup';
 import Popup from './Popup';
+import type { DayState } from '../../lib/api';
 import type { ModelSummary } from '../../lib/models';
 import '../../styles/models.css';
 
@@ -27,6 +28,7 @@ const ModelsPanel = ({ day, today, onDay, building, setBuilding }: {
   const [limitNote, setLimitNote] = useState(false);
   const [built, setBuilt] = useState<ModelSummary | null>(null);   // the model just built, for its pop-up
   const [firstDate, setFirstDate] = useState<string | null>(null);
+  const [dayInfo, setDayInfo] = useState<{ day: string; state: DayState } | null>(null);   // from Community Picks
   const { user, loading, openAuth } = useAuth();
 
   // logged out, or someone else logged in
@@ -87,7 +89,7 @@ const ModelsPanel = ({ day, today, onDay, building, setBuilding }: {
           )}
         </div>
         {user ? (
-          <MyModels key={`${user.id}-${listKey}`} day={day} openIds={openIds} focusId={focusId} onToggle={toggle} onLoaded={setCanCreate}
+          <MyModels key={`${user.id}-${listKey}`} day={day} today={today} state={dayInfo?.day === day ? dayInfo.state : null} openIds={openIds} focusId={focusId} onToggle={toggle} onLoaded={setCanCreate}
             onDeleted={(id) => { setOpenIds(ids => ids.filter(x => x !== id)); setListKey(k => k + 1); }} />
         ) : !loading && (
           <div className="mp-out">
@@ -103,7 +105,7 @@ const ModelsPanel = ({ day, today, onDay, building, setBuilding }: {
         )}
       </section>
 
-      <CommunityPicks day={day} onFirstDate={setFirstDate} />
+      <CommunityPicks day={day} onLoaded={(d) => { if (d) setFirstDate(d.first_date); setDayInfo({ day, state: d?.state ?? 'unknown' }); }} />
 
       <section>
         <h3 className="cp-section-h">Community Models</h3>

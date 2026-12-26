@@ -95,7 +95,7 @@ const AllModels = ({ onOpen }: { onOpen: (id: number) => void }) => {
     return () => ctl.abort();
   }, [user?.id]);
 
-  if (error) return <div className="am"><p className="lp-empty">Couldn't load the models ({error}).</p><HistoricalHeading /><LastSeason /></div>;
+  if (error) return <div className="am"><p className="lp-empty">Couldn't load the models. Try refreshing.</p><HistoricalHeading /><LastSeason /></div>;
   if (!data) return <p className="lp-empty">Loading models…</p>;
 
   return (

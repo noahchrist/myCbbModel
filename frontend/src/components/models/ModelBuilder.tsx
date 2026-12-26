@@ -70,7 +70,7 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
 
   const introPopup = intro && <BuildIntro onStart={() => setIntro(false)} onCancel={onCancel} />;
 
-  if (error && !meta) return <p className="lp-empty">Couldn't load the builder ({error}).</p>;
+  if (error && !meta) return <p className="lp-empty">Couldn't load the builder. Try refreshing.</p>;
   if (!meta || !settings) return <><p className="lp-empty">Loading…</p>{introPopup}</>;
 
   const set = (patch: Partial<Settings>) => setSettings({ ...settings, ...patch });

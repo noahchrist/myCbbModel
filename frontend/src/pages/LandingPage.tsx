@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { todayCentral } from '../lib/time';
+import { formatStamp, todayCentral } from '../lib/time';
 import { watchStatusBarTap } from '../lib/statusBarTap';
 import { useBackToClose } from '../lib/useBackToClose';
 import SlatePanel from '../components/games/SlatePanel';
@@ -305,7 +305,9 @@ const LandingPage = () => {
     (params.has('date') || params.has('filter') || toModels || !!(location.state as { toGames?: boolean } | null)?.toGames || (isReload() && savedDocked())),
   );
   useEffect(() => { try { sessionStorage.setItem(DOCKED_KEY, docked ? '1' : '0'); } catch { /* storage blocked */ } }, [docked]);
-  const onSlateLoaded = () => {
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);   // when our data was last pulled (footer)
+  const onSlateLoaded = (at: string | null) => {
+    if (at) setUpdatedAt(at);
     if (!pendingScroll.current) return;
     pendingScroll.current = false;
     const vp = viewportRef.current;
@@ -401,7 +403,10 @@ const LandingPage = () => {
             }} />
           </div>
         </div>
-        <footer className="lp-footer">Data courtesy of KenPom, ESPN, and The Odds API. For entertainment purposes only.</footer>
+        <footer className="lp-footer">
+          {updatedAt && <>Last updated <b>{formatStamp(updatedAt)}</b><br /></>}
+          Data courtesy of KenPom, ESPN, and The Odds API. For entertainment purposes only.
+        </footer>
       </section>
       {isNew && user && <WelcomePopup username={user.username} onBuild={startBuilding} onExplore={explore} onClose={welcomed} />}
     </div>

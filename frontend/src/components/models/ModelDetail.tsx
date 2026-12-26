@@ -9,7 +9,7 @@ import Popup from './Popup';
 
 /** The opened part of one of the user's models (MyModels): the day's picks (best EV first, tap to open), season
  *  stats, bankroll chart, and its settings with Delete, folded away. */
-const ModelDetail = ({ id, day, onDeleted }: { id: number; day: string; onDeleted: () => void }) => {
+const ModelDetail = ({ id, day, none, onDeleted }: { id: number; day: string; none: string; onDeleted: () => void }) => {
   const [m, setM] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -26,7 +26,7 @@ const ModelDetail = ({ id, day, onDeleted }: { id: number; day: string; onDelete
     return () => ctl.abort();
   }, [id]);
 
-  if (error) return <p className="lp-empty">Couldn't load this model ({error}).</p>;
+  if (error) return <p className="lp-empty">Couldn't load this model. Try refreshing.</p>;
   if (!m) return <p className="lp-empty">Loading model…</p>;
 
   const picks = m.picks.filter(p => p.pick_day === day).sort((a, b) => b.ev - a.ev);
@@ -44,7 +44,7 @@ const ModelDetail = ({ id, day, onDeleted }: { id: number; day: string; onDelete
           ? <ul className="pk-list">{picks.map(p => (
               <PickCard key={p.id} p={p} open={openPick === p.id} onToggle={() => setOpenPick(openPick === p.id ? null : p.id)} />
             ))}</ul>
-          : <p className="mp-dim mp-nopicks">{day === m.today ? 'No picks today.' : 'No picks on this day.'}</p>}
+          : <p className="mp-dim mp-nopicks">{none}</p>}
       </section>
 
       <section>

@@ -360,6 +360,44 @@ def _summary(g, kp, ranks, books, now_ts):
     }
 
 
+ESPN_DAYS_AHEAD = 2   # 14_espn_schedule.py stores today (US Eastern) + this many days
+
+
+def day_state(conn, day):
+    """Why a day may have nothing to show. 'games': it has listed games; 'none': there are none (a past day,
+    the off-season, or ESPN's stored schedule has no game between two D1 teams); 'unknown': can't tell yet
+    (games are scheduled but no book has posted them, or the day is past ESPN's stored schedule)."""
+    start, end = central_day_bounds(day)
+    if conn.execute("SELECT 1 FROM games WHERE commence_time_utc >= ? AND commence_time_utc < ? LIMIT 1",
+                    (start, end)).fetchone():
+        return "games"
+    if day < today_central() or "04-15" <= day[5:] < "11-01":
+        return "none"
+    try:
+        d1 = conn.execute("""SELECT 1 FROM espn_schedule WHERE game_date = ? AND home_kpid IS NOT NULL
+                             AND away_kpid IS NOT NULL LIMIT 1""", (day,)).fetchone()
+        run = conn.execute("""SELECT started_at FROM etl_runs WHERE script = '14_espn_schedule' AND status = 'ok'
+                              ORDER BY run_id DESC LIMIT 1""").fetchone()
+    except sqlite3.OperationalError:   # no schedule table yet
+        return "unknown"
+    if d1 or not run:
+        return "unknown"
+    covered = _parse_ts(run[0]).astimezone(ZoneInfo("America/New_York")).date() + timedelta(days=ESPN_DAYS_AHEAD)
+    return "none" if day <= covered.isoformat() else "unknown"
+
+
+def _updated_at(conn):
+    """When the odds job (every 15 minutes) last finished without an error."""
+    r = conn.execute("""SELECT finished_at FROM etl_runs WHERE script = '20_odds_snapshot' AND status = 'ok'
+                        ORDER BY run_id DESC LIMIT 1""").fetchone()
+    return r and r[0]
+
+
+def get_day_state(day):
+    with _connect() as conn:
+        return day_state(conn, day)
+
+
 def get_slate(day):
     """All games tipping on a Central-time day, in tip order, with the consensus line."""
     start, end = central_day_bounds(day)
@@ -374,12 +412,15 @@ def get_slate(day):
         kp = _kenpom(conn, season, snap) if snap else {}
         polls = _ap_polls(conn, season)
         lines = _load_lines(conn, [g["game_id"] for g in games])
+        state, updated = day_state(conn, day), _updated_at(conn)
         # Days with games, so the date picker can skip empty days.
         bounds = conn.execute("SELECT MIN(commence_time_utc), MAX(commence_time_utc) FROM games WHERE season = ?",
                               (season,)).fetchone()
     return {
         "date": day,
         "today": today_central(),
+        "state": state,
+        "updated_at": updated,
         "kenpom_snapshot": snap,
         "season_first": bounds[0] and _central_date(bounds[0]),
         "season_last": bounds[1] and _central_date(bounds[1]),

@@ -24,7 +24,7 @@ const GameDetail = ({ game }: { game: GameSummary }) => {
     return () => ctl.abort();
   }, [game.game_id]);
 
-  if (error) return <div className="gd gd-msg">Could not load this game ({error}).</div>;
+  if (error) return <div className="gd gd-msg">Couldn't load this game. Try refreshing.</div>;
   if (!data) return <div className="gd gd-msg">Loading game analysis…</div>;
 
   const g = data.game;

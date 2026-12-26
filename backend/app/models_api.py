@@ -189,11 +189,12 @@ def _by_day(rows):
     return out
 
 
-def _model_out(m, rows, user):
+def _model_out(conn, m, rows, user):
     """One of `user`'s own models (callers check ownership)."""
+    last_run = conn.execute("SELECT max(pick_day) FROM model_runs WHERE model_id = ?", (m["id"],)).fetchone()[0]
     s = json.loads(m["settings"])
     return {"bankroll": _bankroll(rows), "colors": lifter_colors(s, m["seed"], (user.username, user.role)), "id": m["id"], "name": m["name"], "base": m["base"], **_labels(m["base"], s["risk"]),
-            "created_at": m["created_at"], "settings": s,
+            "created_at": m["created_at"], "settings": s, "last_run": last_run,
             "stats": _stats(rows), "by_day": _by_day(rows)}
 
 
@@ -241,7 +242,7 @@ def my_models(user: User = Depends(current_user)):
         out = []
         for m in ms:
             rows = conn.execute("SELECT * FROM model_picks WHERE model_id = ?", (m["id"],)).fetchall()
-            out.append(_model_out(m, rows, user))
+            out.append(_model_out(conn, m, rows, user))
     finally:
         conn.close()
     limit = None if user.role == "admin" else common.MAX_MODELS_PER_USER
@@ -288,9 +289,9 @@ def model_detail(model_id: int, user: User = Depends(current_user)):
         m = _owned(conn, model_id, user)
         rows = conn.execute("SELECT * FROM model_picks WHERE model_id = ? ORDER BY pick_day DESC, commence_time",
                             (model_id,)).fetchall()
+        out = _model_out(conn, m, rows, user)
     finally:
         conn.close()
-    out = _model_out(m, rows, user)
     coefs = json.loads(m["coefs"])
     out["weights"] = [{"cat": c, "label": d["label"],
                        "learned": round(sum(coefs["spread"]["coef"][s] for s in d["tilt"] + d["model"]), 2),
@@ -337,7 +338,7 @@ def create_model(body: ModelIn, user: User = Depends(current_user)):
             # (the builder's preview shows how it would have done)
             m = conn.execute("SELECT * FROM models WHERE id = ?", (mid,)).fetchone()
             rows = conn.execute("SELECT * FROM model_picks WHERE model_id = ?", (mid,)).fetchall()
-            return _model_out(m, rows, user)
+            return _model_out(conn, m, rows, user)
         finally:
             conn.close()
 
@@ -472,6 +473,6 @@ def community_picks(date: str):
     picks = [p for p in picks if p["community_pick"]]   # only community picks are shown
     picks.sort(key=lambda x: -x["consensus_ev"])
     return {"date": day, "n_models": n_ran, "n_active": n_active, "min_ev": COMMUNITY_MIN_EV, "picks": picks,
-            "n_considered": considered,
+            "n_considered": considered, "state": pregame.get_day_state(day),
             "first_date": first, "last_date": last, "prev_date": prev_day, "next_date": next_day,
             "today": pregame.today_central()}

@@ -1,5 +1,7 @@
 // Models tab: types for the model engine API (backend/app/models_api.py) and small formatters.
 
+import type { DayState } from './api';
+
 export type BaseKey = 'modern' | 'hybrid' | 'oldschool';
 export type RiskKey = 'reserved' | 'moderate' | 'aggressive';
 
@@ -94,6 +96,7 @@ export interface ModelSummary {
   archetype: string;
   stats: Stats;
   by_day: Record<string, { n: number; wins: number; losses: number }>; // picks made each day and how they did
+  last_run: string | null; // the last day it looked for picks
 }
 
 export interface ModelDetail extends ModelSummary {
@@ -165,6 +168,7 @@ export interface CommunityDay {
   min_ev: number;
   picks: CommunityPick[]; // community picks only
   n_considered: number;   // sides any model picked, before the +EV filter
+  state: DayState;
   first_date: string | null;
   last_date: string | null;
   prev_date: string | null;
@@ -222,3 +226,9 @@ export interface AllModels {
   community_series: { day: string; net: number }[];  // wins minus losses, by day
   picks_from: string;
 }
+
+/** What a day without picks says: no games, games but no pick, or too early (`ran`: today's picks have been made). */
+export const noPicks = (state: DayState, day: string, today: string, ran: boolean) =>
+  state === 'none' ? 'No games this day'
+    : state === 'games' && (day < today || (day === today && ran)) ? 'No picks identified'
+      : 'No data yet';

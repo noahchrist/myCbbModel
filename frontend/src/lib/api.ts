@@ -32,9 +32,17 @@ export interface GameSummary {
   result: GameResult | null;
 }
 
+/** Whether a day has games: 'none' = there are none, 'unknown' = too early to tell, or not posted by the books yet. */
+export type DayState = 'games' | 'none' | 'unknown';
+
+/** What an empty Games day says. */
+export const noGames = (state: DayState) => (state === 'none' ? 'No games this day' : 'No data yet');
+
 export interface Slate {
   date: string;
   today: string;
+  state: DayState;
+  updated_at: string | null; // when lines were last checked
   kenpom_snapshot: string | null;
   season_first: string | null;
   season_last: string | null;

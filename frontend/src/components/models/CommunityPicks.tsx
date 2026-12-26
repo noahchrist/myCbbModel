@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getJSON } from '../../lib/api';
 import HelpTip from '../games/HelpTip';
 import type { CommunityDay } from '../../lib/models';
-import { signedPct, tone } from '../../lib/models';
+import { noPicks, signedPct, tone } from '../../lib/models';
 import PickRow from './PickRow';
 
 const SupportRow = ({ label, n, of, tier }: { label: string; n: number; of: number; tier: number }) => (
@@ -15,10 +15,10 @@ const SupportRow = ({ label, n, of, tier }: { label: string; n: number; of: numb
 
 /**
  * Community Picks: one day's community picks (sides with +EV at the all-model average chance), best first.
- * No model names (picks are private to their owners). The day is the Models panel's; `onFirstDate` reports
- * the first day with picks, for its date picker.
+ * No model names (picks are private to their owners). The day is the Models panel's; `onLoaded` reports
+ * what came back (null: it failed), for its date picker and My Models.
  */
-const CommunityPicks = ({ day, onFirstDate }: { day: string; onFirstDate: (d: string | null) => void }) => {
+const CommunityPicks = ({ day, onLoaded }: { day: string; onLoaded: (d: CommunityDay | null) => void }) => {
   const [data, setData] = useState<CommunityDay | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -29,8 +29,8 @@ const CommunityPicks = ({ day, onFirstDate }: { day: string; onFirstDate: (d: st
     setError(null);
     setOpenKey(null);
     getJSON<CommunityDay>(`/community-picks/${day}`, ctl.signal)
-      .then((d) => { setData(d); onFirstDate(d.first_date); })
-      .catch((e) => { if (e.name !== 'AbortError') setError(String(e.message || e)); });
+      .then((d) => { setData(d); onLoaded(d); })
+      .catch((e) => { if (e.name !== 'AbortError') { setError(String(e.message || e)); onLoaded(null); } });
     return () => ctl.abort();
   }, [day]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -44,11 +44,11 @@ const CommunityPicks = ({ day, onFirstDate }: { day: string; onFirstDate: (d: st
             and how many lean that way at all.</p>
         </HelpTip>
       </h3>
-      {error && <p className="lp-empty">Couldn't load picks ({error}).</p>}
+      {error && <p className="lp-empty">Couldn't load picks. Try refreshing.</p>}
       {!error && !data && <p className="lp-empty">Loading picks…</p>}
       {data && data.picks.length === 0 && (
         <div className="lp-empty">
-          <p>{day === data.today ? 'No picks today.' : 'No picks on this day.'}</p>
+          <p>{noPicks(data.state, day, data.today, data.n_models > 0)}</p>
         </div>
       )}
       {data && data.picks.length > 0 && (

@@ -33,6 +33,10 @@ export const formatDayShort = (day: string) =>
 export const formatMonthDay = (day: string) =>
   asDay(day).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'numeric', day: 'numeric' });
 
+/** "12/25, 12:30 PM" in Central */
+export const formatStamp = (iso: string) =>
+  new Date(iso).toLocaleString('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
 /** Tip time in Central: "7:30 PM" */
 export const formatTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });

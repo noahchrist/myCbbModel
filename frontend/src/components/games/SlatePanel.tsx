@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Slate, GameSummary } from '../../lib/api';
-import { getJSON } from '../../lib/api';
+import { getJSON, noGames } from '../../lib/api';
 import { TotalText, markets } from './markets';
 import { addDays, formatDayLong, formatTime, zoneLabel } from '../../lib/time';
 import GameDetail from './GameDetail';
@@ -146,7 +146,7 @@ export const DayPicker = ({ day, today, min, max, onPick }: {
 const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, onLoaded }: {
   day: string; today: string; topOnly: boolean; openId: string | null;
   onDay: (d: string) => void; onFilter: (top: boolean) => void; onToggle: (id: string) => void;
-  onLoaded?: () => void;
+  onLoaded?: (updatedAt: string | null) => void;
 }) => {
   const [slate, setSlate] = useState<Slate | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +162,7 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
   }, [day]);
 
   // after the rows are on the page (an open row has already scrolled itself into view by then)
-  useEffect(() => { if (slate || error) onLoaded?.(); }, [slate, error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (slate || error) onLoaded?.(slate?.updated_at ?? null); }, [slate, error]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const games = useMemo(
     () => (slate ? (topOnly ? slate.games.filter(isTop) : slate.games) : []),
@@ -191,10 +191,10 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
         </div>
       </div>
 
-      {error && <p className="lp-empty">Couldn't load games ({error}).</p>}
+      {error && <p className="lp-empty">Couldn't load games. Try refreshing.</p>}
       {!error && !slate && <p className="lp-empty">Loading games…</p>}
       {slate && games.length === 0 && (
-        <p className="lp-empty">{slate.games.length ? `No AP Top ${TOP_N} teams play on this day.` : 'No data yet, check back later.'}</p>
+        <p className="lp-empty">{slate.games.length ? `No Top ${TOP_N} games this day` : noGames(slate.state)}</p>
       )}
       {games.length > 0 && (
         <>
