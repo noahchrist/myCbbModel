@@ -160,13 +160,19 @@ export class ApiError extends Error {
 export const AUTH_EXPIRED = 'auth:expired';
 
 export const apiFetch = async (path: string, init: RequestInit = {}): Promise<Response> => {
-  const res = await fetch(`${API_URL}${path}`, { ...init, credentials: 'include' });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...init, credentials: 'include' });
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new ApiError(0, "Couldn't reach the server. Try again."); // the browser's own text is "Failed to fetch"
+  }
   if (res.status === 401) window.dispatchEvent(new Event(AUTH_EXPIRED));
   return res;
 };
 
 const fail = async (res: Response): Promise<never> => {
-  let msg = `${res.status} ${res.statusText}`;
+  let msg = 'Something went wrong. Try again.';
   try {
     const body = await res.json();
     if (typeof body?.detail === 'string') msg = body.detail;

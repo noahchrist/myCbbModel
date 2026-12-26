@@ -291,8 +291,11 @@ const LandingPage = () => {
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
+    // Safari can run this before the styles apply, when the cards still sit at the top: measure again once the hero has its size.
+    const sized = new ResizeObserver(onScroll);
+    if (heroRef.current) sized.observe(heroRef.current);
     return () => {
-      window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); sized.disconnect(); cancelAnimationFrame(raf);
       document.documentElement.style.removeProperty('--lp-q');
     };
   }, []);
@@ -305,13 +308,18 @@ const LandingPage = () => {
     (params.has('date') || params.has('filter') || toModels || !!(location.state as { toGames?: boolean } | null)?.toGames || (isReload() && savedDocked())),
   );
   useEffect(() => { try { sessionStorage.setItem(DOCKED_KEY, docked ? '1' : '0'); } catch { /* storage blocked */ } }, [docked]);
+  // Scroll position with the cards just under the bar, by offsets: their entrance shifts them on screen until it ends.
+  const cardsTop = () => {
+    let y = 0;
+    for (let n: HTMLElement | null = viewportRef.current; n; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
+    return y - BAR_H - 12;
+  };
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);   // when our data was last pulled (footer)
   const onSlateLoaded = (at: string | null) => {
     if (at) setUpdatedAt(at);
     if (!pendingScroll.current) return;
     pendingScroll.current = false;
-    const vp = viewportRef.current;
-    if (vp) window.scrollTo({ top: window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12 });
+    window.scrollTo({ top: cardsTop() });
   };
 
   // iPhone: a tap on the status bar goes to the top of the Games / Models cards, not up to the hero. From there
@@ -332,11 +340,7 @@ const LandingPage = () => {
   const openPicks = () => { setTab('models'); scrollDown(); };
   // The welcome pop-up's two ways out. Both end at the top of the cards: slowly from the hero, quickly from below.
   const toCards = () => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    let y = 0;   // its place in the page by offsets: from the hero the cards are still shifted by their entrance
-    for (let n: HTMLElement | null = vp; n; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
-    const top = y - BAR_H - 12;
+    const top = cardsTop();
     if (window.scrollY < top) glideTo(top, 1600, (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2));
     else glideTo(top, SWAP_MS, swapEase);
   };

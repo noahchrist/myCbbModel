@@ -150,9 +150,12 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
 }) => {
   const [slate, setSlate] = useState<Slate | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState<number>();   // the last day's height, kept while the next one loads so the page doesn't jump
 
   useEffect(() => {
     const ctl = new AbortController();
+    setHeld(panel.current?.offsetHeight);
     setSlate(null);
     setError(null);
     getJSON<Slate>(`/slate/${day}`, ctl.signal)
@@ -171,7 +174,7 @@ const SlatePanel = ({ day, today, topOnly, openId, onDay, onFilter, onToggle, on
   const nTop = slate ? slate.games.filter(isTop).length : null;
 
   return (
-    <div className="lp-panel sp">
+    <div className="lp-panel sp" ref={panel} style={{ minHeight: slate || error ? undefined : held }}>
       <div className="sp-toolbar">
         <div className="sp-daynav">
           <button className="sp-icon" onClick={() => onDay(addDays(day, -1))} aria-label="Previous day">

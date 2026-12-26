@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getJSON, sendJSON } from '../../lib/api';
 import { formatDayShort } from '../../lib/time';
 import HelpTip from '../games/HelpTip';
@@ -44,9 +44,9 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
   const [base, setBase] = useState<BaseKey>('hybrid');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const timer = useRef<number | undefined>(undefined);
 
   const rollNames = () => getJSON<{ names: string[] }>('/models/names').then(r => {
     setNames(r.names);
@@ -58,14 +58,16 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
     rollNames();
   }, []);
 
-  // live backtest, debounced
+  // live backtest, debounced; an answer that arrives after the settings changed again is dropped
   useEffect(() => {
     if (!settings) return;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      sendJSON<Preview>('POST', '/models/preview', { base, settings }).then(setPreview).catch(() => setPreview(null));
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      sendJSON<Preview>('POST', '/models/preview', { base, settings })
+        .then((p) => { if (!stale) { setPreview(p); setPreviewFailed(false); } })
+        .catch(() => { if (!stale) { setPreview(null); setPreviewFailed(true); } });
     }, 300);
-    return () => window.clearTimeout(timer.current);
+    return () => { stale = true; window.clearTimeout(timer); };
   }, [base, settings]);
 
   const introPopup = intro && <BuildIntro onStart={() => setIntro(false)} onCancel={onCancel} />;
@@ -180,7 +182,7 @@ const ModelBuilder = ({ onCreated, onCancel }: { onCreated: (m: ModelSummary) =>
           </HelpTip>
         </h4>
         <p className="mp-dim mp-preview-sub">Your model settings, backtested on this season's games.</p>
-        {!preview ? <p className="mp-dim">Working…</p> : (
+        {!preview ? <p className="mp-dim">{previewFailed ? "Couldn't load the backtest. Change a setting to try again." : 'Working…'}</p> : (
           <>
             <dl className="mp-tiles mp-tiles-sm">
               <div><dt>Record</dt><dd>{record(preview)}</dd></div>

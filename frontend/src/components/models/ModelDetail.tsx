@@ -13,6 +13,8 @@ const ModelDetail = ({ id, day, none, onDeleted }: { id: number; day: string; no
   const [m, setM] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [delFailed, setDelFailed] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [openPick, setOpenPick] = useState<number | null>(null);
 
@@ -32,8 +34,12 @@ const ModelDetail = ({ id, day, none, onDeleted }: { id: number; day: string; no
   const picks = m.picks.filter(p => p.pick_day === day).sort((a, b) => b.ev - a.ev);
   const n = picks.length;
   const del = async () => {
-    const r = await apiFetch(`/models/${id}`, { method: 'DELETE' });
-    if (r.ok) onDeleted();
+    setDeleting(true);
+    setDelFailed(false);
+    const r = await apiFetch(`/models/${id}`, { method: 'DELETE' }).catch(() => null);
+    if (r?.ok || r?.status === 404) { onDeleted(); return; }   // 404: already deleted, e.g. in another tab
+    setDeleting(false);
+    setDelFailed(true);
   };
 
   return (
@@ -80,14 +86,15 @@ const ModelDetail = ({ id, day, none, onDeleted }: { id: number; day: string; no
           <div><dt>Betting style</dt><dd>{m.risk_label}</dd></div>
         </dl>
         <div className="mp-build-row mp-delete-row">
-          <button className="mp-btn-danger" onClick={() => setConfirm(true)}>Delete Model</button>
+          <button className="mp-btn-danger" onClick={() => { setDelFailed(false); setConfirm(true); }}>Delete Model</button>
         </div>
         </>}
         {confirm && (
           <Popup label={`Delete ${m.name}`} onClose={() => setConfirm(false)}>
             <p className="mp-popup-msg">Are you sure you want to delete {m.name}? This action cannot be undone.</p>
+            {delFailed && <p className="mp-error" role="alert">Couldn't delete {m.name}. Try again.</p>}
             <div className="mp-popup-actions">
-              <button className="mp-btn-danger solid" onClick={del}>Delete</button>
+              <button className="mp-btn-danger solid" onClick={del} disabled={deleting}>Delete</button>
               <button className="mp-btn-cancel" onClick={() => setConfirm(false)}>Cancel</button>
             </div>
           </Popup>

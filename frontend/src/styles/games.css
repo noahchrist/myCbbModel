@@ -146,7 +146,9 @@
 .lp-launch {
   position: relative;
   z-index: 1;
-  min-height: 100dvh;
+  /* room to keep the cards 68px from the top (the bar + 12px) on a day with few or no games: .lp-inner's 16vh of
+     padding scrolls away above them */
+  min-height: max(100dvh, calc(100dvh + 16vh - 68px));
   display: flex;
   flex-direction: column;
   /* transparent: the hero behind keeps the vignette and drifting voxels */

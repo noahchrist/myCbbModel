@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AUTH_EXPIRED, getJSON, sendJSON } from './api';
 import AuthModal, { type AuthMode } from '../components/auth/AuthModal';
 import Popup from '../components/models/Popup';
@@ -39,6 +39,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [modal, setModal] = useState<AuthMode | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const userRef = useRef<AuthUser | null>(null);   // for the 401 listener
+  useEffect(() => { userRef.current = user; }, [user]);
 
   useEffect(() => {
     if (!notice) return;
@@ -51,7 +53,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       .then((r) => setUser(r.user))
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
-    const expired = () => setUser(null);
+    // a 401 without a user is a failed login or a request that was still out at logout
+    const expired = () => {
+      if (userRef.current) setNotice("You've been logged out. Log in to continue.");
+      setUser(null);
+    };
     window.addEventListener(AUTH_EXPIRED, expired);
     return () => window.removeEventListener(AUTH_EXPIRED, expired);
   }, []);
