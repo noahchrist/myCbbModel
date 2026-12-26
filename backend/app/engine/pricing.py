@@ -1,11 +1,15 @@
 """Probabilities, EV, Kelly stake, pick selection.
 
-P(side covers) = Phi(k * trust * edge), edge = the model's number minus the market's in the side's
-direction (points). k comes from calibrate.py (conservative: fit minus one standard error), so a
-bet has to be +EV even on the cautious estimate. trust is the market-trust slider (0.5x-1.5x).
+P(side covers) = Phi(Phi^-1(market) + k * trust * edge): the market's own chance for the side (its price
+against the other side's, vig removed), moved by the edge = the model's number minus the market's in the
+side's direction (points). With no edge the model agrees with the price, so the bet loses the vig and a
++EV side is always the one the model's number favours. k comes from calibrate.py (conservative: fit minus
+one standard error), so a bet has to be +EV even on the cautious estimate. trust is the market-trust
+slider (0.5x-1.5x).
 EV is per unit staked at the side's actual price; stake = Kelly fraction x full Kelly x 100 units.
 """
 import math
+from statistics import NormalDist
 
 from .common import BANKROLL, DEFAULT_PRICE, MAX_STAKE, RISK
 
@@ -14,6 +18,9 @@ SIGMA = {"spread": 11.0, "total": 15.0}   # pts -> probability for CLV (normal s
 
 def phi(x):
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+phi_inv = NormalDist().inv_cdf
 
 
 def decimal(american):
@@ -39,10 +46,11 @@ def price_side(edge, price, other_price, k, trust, cap=None):
     """edge in pts toward this side (capped at +/-cap for the probability). Returns market_prob,
     model_prob, ev, full Kelly fraction."""
     e = max(-cap, min(cap, edge)) if cap else edge
-    p = phi(k * trust_mult(trust) * e)
+    market = no_vig(price, other_price)
+    p = phi(phi_inv(market) + k * trust_mult(trust) * e)
     b = decimal(price) - 1
     ev = p * b - (1 - p)
-    return {"market_prob": no_vig(price, other_price), "model_prob": p, "ev": ev,
+    return {"market_prob": market, "model_prob": p, "ev": ev,
             "kelly": max(ev / b, 0.0) if b > 0 else 0.0}
 
 

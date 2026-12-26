@@ -6,7 +6,7 @@ and risk; the seed moves predictions a few tenths of a point). Vectorised: ~ms p
 """
 import numpy as np
 import pandas as pd
-from scipy.special import ndtr
+from scipy.special import ndtr, ndtri
 
 from . import model, training
 from .common import BACKFILL_START, BANKROLL, CATEGORIES, MAX_STAKE, RISK, SEASON
@@ -42,12 +42,12 @@ def _data(conn, base):
 
 
 def _side(edge, k, cap, trust, price, other):
+    """pricing.price_side on arrays -> (EV, decimal price)."""
     e = np.clip(edge, -cap, cap) if cap else edge
-    p = ndtr(k * trust * e)
     dec = _american_dec(price)
-    ev = p * (dec - 1) - (1 - p)
     pa, pb = 1 / dec, 1 / _american_dec(other)
-    return p, ev, dec, pa / (pa + pb)
+    p = ndtr(ndtri(pa / (pa + pb)) + k * trust * e)
+    return p * (dec - 1) - (1 - p), dec
 
 
 def preview(conn, base, settings):
@@ -65,8 +65,8 @@ def preview(conn, base, settings):
     # spreads
     line = cur.line_spread.values
     e_home = margin + line
-    ph, evh, dech, _ = _side(e_home, k["spread"], k["spread_cap"], trust, cur.spread_price_home.values, cur.spread_price_away.values)
-    pa, eva, deca, _ = _side(-e_home, k["spread"], k["spread_cap"], trust, cur.spread_price_away.values, cur.spread_price_home.values)
+    evh, dech = _side(e_home, k["spread"], k["spread_cap"], trust, cur.spread_price_home.values, cur.spread_price_away.values)
+    eva, deca = _side(-e_home, k["spread"], k["spread_cap"], trust, cur.spread_price_away.values, cur.spread_price_home.values)
     home = evh >= eva
     res = cur.pt_diff.values + line                    # + = home covered
     close = cur.close_spread.values
@@ -77,8 +77,8 @@ def preview(conn, base, settings):
     # totals
     line = cur.line_total.values
     e_over = total - line
-    po, evo, deco, _ = _side(e_over, k["total"], k["total_cap"], trust, cur.over_price.values, cur.under_price.values)
-    pu, evu, decu, _ = _side(-e_over, k["total"], k["total_cap"], trust, cur.under_price.values, cur.over_price.values)
+    evo, deco = _side(e_over, k["total"], k["total_cap"], trust, cur.over_price.values, cur.under_price.values)
+    evu, decu = _side(-e_over, k["total"], k["total_cap"], trust, cur.under_price.values, cur.over_price.values)
     over = evo >= evu
     res = cur.pt_total.values - line
     close = cur.close_total.values

@@ -64,6 +64,14 @@ def main():
     check("EV at -110, p .55", abs(ev - 0.05) < 1e-9, f"{ev:+.4f}")
     check("Kelly at -110, p .55", abs(ev / b - 0.055) < 1e-9, f"{ev / b:.4f}")
     check("no-vig -110/-110 = 0.5", abs(pricing.no_vig(-110, -110) - 0.5) < 1e-12)
+    zero = pricing.price_side(0.0, 105, -125, 0.03, 5)
+    check("no edge = the market's chance, and never +EV", abs(zero["model_prob"] - zero["market_prob"]) < 1e-9 and zero["ev"] < 0,
+          f"{zero['ev']:+.4f} at +105")
+    grid = [(e, h, a) for e in np.arange(-6, 6.1, 0.5) for h, a in ((-110, -110), (105, -125), (-125, 105), (-102, -118))]
+    cands = [pricing.candidates({"line_spread": 0.0, "spread_price_home": h, "spread_price_away": a}, float(e), None,
+                                {"spread": 0.03, "total": 0.0}, {"trust": 5})[0] for e, h, a in grid]
+    check("+EV sides always have the model's number on their side", all(c["edge"] > 0 for c in cands if c["ev"] > 0),
+          f"{sum(c['ev'] > 0 for c in cands)} of {len(cands)} +EV")
     check("grade home -3.5 won by 4", pricing.grade("spread", "home", -3.5, -110, 1, 70, 66)[0] == "win")
     check("grade away +3.5 lost by 4", pricing.grade("spread", "away", 3.5, -110, 1, 70, 66)[0] == "loss")
     check("grade under 140 at 140 push", pricing.grade("total", "under", 140, -110, 1, 70, 70)[0] == "push")

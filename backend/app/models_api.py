@@ -404,10 +404,11 @@ def _community(rows, evals):
             p = statistics.mean(r["model_prob"] for r in g)
         dec = pricing.decimal(price)
         cons_ev = p * (dec - 1) - (1 - p)
-        # how far the models' support goes: bet it ⊆ see +EV (at this price) ⊆ lean this way (> 50%)
+        # how far the models' support goes: bet it ⊆ see +EV (at this price) ⊆ lean this way (above the market's chance)
+        market = statistics.median(r["market_prob"] for r in on_line)
         side_ps = [q if side in ("home", "over") else 1 - q for q in (ev_ps or [])]
         n_ev = max(len(g), sum(q * dec - 1 > 0 for q in side_ps))
-        n_lean = max(n_ev, sum(q > 0.5 for q in side_ps))
+        n_lean = max(n_ev, sum(q > market for q in side_ps))
         clv = [r["clv_pts"] for r in g if r["clv_pts"] is not None]
         first_r = g[0]
         picks.append({
