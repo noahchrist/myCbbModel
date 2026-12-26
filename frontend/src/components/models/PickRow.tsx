@@ -9,8 +9,8 @@ const Fit = ({ long, short }: { long: string; short: string }) =>
 
 /**
  * One pick, the same row for a model's picks and Community Picks: the pick, the game in small text under it,
- * and its EV at the right. Phones drop the EV (and `showPrice`'s odds): they're in the opened part, `children`,
- * which should repeat them. A settled pick is tinted green / red.
+ * and its EV at the right. Phones drop the EV (and `showPrice`'s odds): the opened part, `children`,
+ * should repeat what matters. A settled pick is tinted green / red.
  */
 const PickRow = ({ p, ev, showPrice, open, onToggle, children }: {
   p: Pick | CommunityPick; ev: number; showPrice?: boolean; open: boolean; onToggle: () => void; children: React.ReactNode;

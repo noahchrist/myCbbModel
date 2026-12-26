@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fmtPrice, getJSON } from '../../lib/api';
+import { getJSON } from '../../lib/api';
 import HelpTip from '../games/HelpTip';
 import type { CommunityDay } from '../../lib/models';
 import { signedPct, tone } from '../../lib/models';
@@ -56,10 +56,8 @@ const CommunityPicks = ({ day, onFirstDate }: { day: string; onFirstDate: (d: st
           {data.picks.map((p) => (
             <PickRow key={p.key} p={p} ev={p.consensus_ev} open={openKey === p.key}
               onToggle={() => setOpenKey(openKey === p.key ? null : p.key)}>
-              <dl className="mp-nums pk-phone">
-                <div><dt>Odds</dt><dd>{fmtPrice(p.price)}</dd></div>
-                <div><dt>EV</dt><dd className={tone(p.consensus_ev)}>{signedPct(p.consensus_ev)}</dd></div>
-              </dl>
+              <p className="cp-ev">EV: <b className={tone(p.consensus_ev)}>{signedPct(p.consensus_ev)}</b></p>
+              <p className="cp-support">Support among Community Models:</p>
               <ul className="cp-tiers">
                 <SupportRow label="Lean" n={p.n_lean} of={p.n_priced} tier={3} />
                 <SupportRow label="+EV" n={p.n_ev} of={p.n_priced} tier={2} />

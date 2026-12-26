@@ -102,6 +102,8 @@
 .cp-bar { display: block; height: 8px; border-radius: 4px; background: var(--mp-line); overflow: hidden; }
 .cp-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--mp-bar); }
 
+.cp-ev { display: none; } /* phones only: wider screens have the EV in the row itself */
+.cp-support { margin: 0 0 0.5rem; font-size: 0.7rem; color: var(--text-primary); }
 .cp-tiers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
 .cp-tier { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) 4.5rem; gap: 0.75rem; align-items: center; }
 .cp-tier-label { font-size: 0.9rem; }
@@ -139,7 +141,6 @@
 .pk-game { font-size: 0.8rem; line-height: 1.35; color: var(--text-muted); }
 .pk-ev { font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pk-more { padding: 0.2rem 0.9rem 0.9rem; animation: sp-open 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
-.mp-nums.pk-phone { display: none; }
 /* settled picks: the whole row turns green / red (push / void stay neutral) */
 .pk.res-win { background: color-mix(in srgb, var(--success) 20%, #fff); }
 .pk.res-win:hover, .pk.res-win.open { background: color-mix(in srgb, var(--success) 26%, #fff); }
@@ -244,14 +245,15 @@
 }
 
 @media (max-width: 768px) {
-  /* phones: a pick is just the pick and its game; EV and odds are in the opened part */
+  /* phones: a pick is just the pick and its game; the EV is in the opened part */
   .pk-main { grid-template-columns: minmax(0, 1fr) 1rem; gap: 0.5rem; padding: 0.45rem 0.7rem; }
   .pk-text { gap: 0; }
   .pk-name { font-size: 1rem; }
   .pk-game { font-size: 0.72rem; }
   .pk-ev, .pk-price { display: none; }
   .pk-more { padding: 0.2rem 0.7rem 0.7rem; }
-  .mp-nums.pk-phone { display: grid; margin-bottom: 0.7rem; }
+  .cp-ev { display: block; margin: 0 0 0.6rem; padding: 0.35rem 0; border-block: 1px solid color-mix(in srgb, var(--dark) 18%, transparent); font-size: 0.9rem; }
+  .cp-ev b { font-size: 1rem; font-variant-numeric: tabular-nums; }
   .mm-main { grid-template-columns: auto minmax(0, 1fr) 1rem; padding: 0.55rem 0.7rem; column-gap: 0.7rem; }
   .mm-main > .lf { grid-row: 1 / 3; }
   .mm-name { grid-column: 2; font-size: 1.05rem; }
@@ -349,21 +351,19 @@
   50% { background-position: 0 0, 0 0, 0% 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mp-scope .mc-themed.am-medal { animation: none; } }
-/* last season's final records: aged-paper archive cards with a grey lifter, no live colours */
+/* last season's final records: aged-paper archive cards, no live colours */
 .mp-scope .am-past {
   --past: #7A5A34;
-  position: relative; margin-top: 1.4rem; border: 1px solid #C9B48C; outline: 1px solid #C9B48C; outline-offset: -6px; padding: 1.1rem 1.3rem 1.2rem;
+  position: relative; margin-top: 0.9rem; border: 1px solid #C9B48C; outline: 1px solid #C9B48C; outline-offset: -6px; padding: 1.1rem 1.3rem 1.2rem;
   background: linear-gradient(135deg, #F8F0DC, #EFE2C4); box-shadow: 0 4px 12px rgba(90, 66, 38, 0.18); color: #4A3720;
 }
-.mp-scope .am-past + .am-past { margin-top: 0.9rem; }
-.am-past .lf { filter: grayscale(1); }
+.mp-scope .am-hist-h + .am-past { margin-top: 0; }
+.am-hist-h { margin-top: 2.2rem; }
 .am-past .am-owner, .am-past .mp-tiles dt, .am-past .am-sub { color: var(--past); }
-.am-past .mp-tiles.am-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.am-past .am-head { padding-right: 0; }
+.am-past-stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .am-past .mp-tiles > div { border: 1px dashed #C9B48C; background: rgba(255, 252, 243, 0.55); }
 .am-past .mp-tiles dd { color: inherit; }
-@media (max-width: 700px) {
-  .am-past .mp-tiles.am-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 .am-mine { outline: 2px solid var(--primary); outline-offset: -2px; padding: 0; }
 .am-open {
   display: flex; flex-direction: column; gap: 0.6rem; width: 100%; height: 100%; padding: 1rem 1.1rem;
