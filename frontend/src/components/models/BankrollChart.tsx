@@ -37,14 +37,16 @@ const Tip = ({ active, payload, fmt }: { active?: boolean; payload?: { payload: 
 
 /**
  * A running total by day from `base`: green when it ends at or above `base`, red below; dashed line at `base`.
- * `ink` draws it all in one colour instead (the archive cards).
+ * `ink` draws it all in one colour instead (the archive cards). Before there is anything to draw: the `empty`
+ * text, or without one an empty chart (grid and zero line only).
  */
 const SeriesChart = ({ points, base, fmt, empty, height, xCount, ink }: {
-  points: Point[]; base: number; fmt: (v: number) => string; empty: string; height: number; xCount: number; ink?: string;
+  points: Point[]; base: number; fmt: (v: number) => string; empty?: string; height: number; xCount: number; ink?: string;
 }) => {
-  if (points.length < 2) return <p className="mp-dim mp-chart-empty">{empty}</p>;
-  const vals = points.map(p => p.v);
-  const ticks = yTicks(Math.min(...vals), Math.max(...vals), base);
+  const blank = points.length < 2;
+  if (blank && empty) return <p className="mp-dim mp-chart-empty">{empty}</p>;
+  const vals = blank ? [base] : points.map(p => p.v);
+  const ticks = blank ? [-4, -2, 0, 2, 4].map(d => base + d) : yTicks(Math.min(...vals), Math.max(...vals), base);
   const up = vals[vals.length - 1] >= base;
   const color = ink ?? (up ? 'var(--success)' : 'var(--danger)');
   const axis = ink ?? C.axis;
@@ -52,16 +54,16 @@ const SeriesChart = ({ points, base, fmt, empty, height, xCount, ink }: {
   return (
     <div className="mp-chart" style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={points} margin={{ top: 8, right: 22, left: 0, bottom: 0 }}>
+        <LineChart data={blank ? ['', ' '].map(day => ({ day, v: base })) : points} margin={{ top: 8, right: 22, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={grid} horizontalValues={ticks} />
-          <XAxis dataKey="day" ticks={xTicks(points.map(p => p.day), xCount)} tickFormatter={md} interval={0}
+          <XAxis dataKey="day" ticks={blank ? [] : xTicks(points.map(p => p.day), xCount)} tickFormatter={md} interval={0}
             tick={{ fill: axis, fontSize: 11, fontFamily: 'inherit' }} axisLine={{ stroke: grid }} tickLine={false} />
           <YAxis domain={[ticks[0], ticks[ticks.length - 1]]} ticks={ticks} interval={0} allowDecimals={false} width={40}
             tickFormatter={v => (v === ticks[0] ? '' : String(v))}
             tick={{ fill: axis, fontSize: 11, fontFamily: 'inherit' }} axisLine={false} tickLine={false} />
           <ReferenceLine y={base} stroke={axis} strokeDasharray="4 3" />
-          <Tooltip content={<Tip fmt={fmt} />} cursor={{ stroke: grid }} />
-          <Line type="monotone" dataKey="v" stroke={color} strokeWidth={2} dot={false} isAnimationActive={false} />
+          {!blank && <Tooltip content={<Tip fmt={fmt} />} cursor={{ stroke: grid }} />}
+          <Line type="monotone" dataKey="v" stroke={blank ? 'none' : color} strokeWidth={2} dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -82,10 +84,10 @@ export const UnitsChart = ({ series, height = 180, xCount = 5, ink }: { series: 
     fmt={v => `${v > 0 ? '+' : ''}${v.toFixed(1)}u`} empty="The chart starts after the first graded pick." />
 );
 
-/** Wins minus losses over the season, from 0. */
+/** Wins minus losses over the season, from 0; an empty chart until the first graded pick. */
 export const NetWinsChart = ({ series, height = 180, xCount = 5 }: { series: { day: string; net: number }[] } & Size) => (
   <SeriesChart points={series.map(p => ({ day: p.day, v: p.net }))} base={0} height={height} xCount={xCount}
-    fmt={v => `${v > 0 ? '+' : ''}${v} ${Math.abs(v) === 1 ? 'win' : 'wins'}`} empty="The chart starts after the first graded pick." />
+    fmt={v => `${v > 0 ? '+' : ''}${v} ${Math.abs(v) === 1 ? 'win' : 'wins'}`} />
 );
 
 export default BankrollChart;
