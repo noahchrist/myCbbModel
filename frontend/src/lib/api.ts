@@ -36,7 +36,7 @@ export interface GameSummary {
 export type DayState = 'games' | 'none' | 'unknown';
 
 /** What an empty Games day says. */
-export const noGames = (state: DayState) => (state === 'none' ? 'No games this day' : 'No data yet');
+export const noGames = (state: DayState) => (state === 'none' ? 'No games this day.' : 'No data yet.');
 
 export interface Slate {
   date: string;

@@ -20,12 +20,17 @@
 .lp-hero {
   position: sticky;
   top: 0;
-  height: 100dvh;
+  /* the largest viewport, not 100dvh: that changes while the iPhone toolbar folds away or comes back, and every
+     change resizes (= wipes) the canvas in the middle of a scroll. --lp-under = what the toolbar can cover. */
+  --lp-under: 0px;
+  height: 100vh;
+  height: 100lvh;
   z-index: 0;
   overflow: hidden;
   isolation: isolate;
   background: radial-gradient(120% 90% at 50% 42%, #F7FBFF 0%, #E9F3FC 45%, #B5D4F1 100%);
 }
+@supports (height: 100svh) { .lp-hero { --lp-under: calc(100lvh - 100svh); } }
 /* behind the page content the vignette eases off to a gentler one, so the panels sit on an even light blue */
 .lp-hero::before {
   content: '';
@@ -34,6 +39,7 @@
   z-index: -1;
   background: radial-gradient(140% 110% at 50% 30%, #F2F8FE 0%, #E9F3FC 55%, #D6E8F8 100%);
   opacity: var(--p, 0);
+  will-change: opacity;
 }
 
 .lp-hero-stage { position: relative; z-index: 0; height: 100%; }
@@ -85,7 +91,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--lp-under);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -148,7 +154,8 @@
   z-index: 1;
   /* room to keep the cards 68px from the top (the bar + 12px) on a day with few or no games: .lp-inner's 16vh of
      padding scrolls away above them */
-  min-height: max(100dvh, calc(100dvh + 16vh - 68px));
+  min-height: max(100vh, calc(100vh + 16vh - 68px));
+  min-height: max(100lvh, calc(100lvh + 16vh - 68px));
   display: flex;
   flex-direction: column;
   /* transparent: the hero behind keeps the vignette and drifting voxels */
@@ -365,6 +372,10 @@
   .lp-ticker-label { letter-spacing: 0.04em; gap: 0.4rem; }
   .lp-ticker-item { gap: 0.55rem; }
   .lp-ticker-pick { filter: blur(3px); }
+  /* phones: no blur behind the bar (redrawn every frame over the moving backdrop) and no fade-in of the whole card
+     stack (one huge layer): both cost Safari frames in the middle of the first scroll */
+  .lp-bar { background: rgba(233, 243, 252, 0.97); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .reveal { opacity: 1; transform: none; transition: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -888,6 +899,6 @@
 }
 
 .hero-fallback {
-  height: 100dvh;
+  height: 100%;
   background: radial-gradient(120% 90% at 50% 42%, #F7FBFF 0%, #E9F3FC 45%, #B5D4F1 100%);
 }

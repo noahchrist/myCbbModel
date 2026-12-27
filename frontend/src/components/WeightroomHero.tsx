@@ -41,6 +41,7 @@ export default function WeightroomHero({
 }: WeightroomHeroProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);   // the part never covered by a phone browser's toolbar
   const readyRef = useRef(ready);
   const activeRef = useRef(active);
   const scatterRef = useRef(scatter);
@@ -255,6 +256,7 @@ export default function WeightroomHero({
     // Pointer tilt
     let tx = 0, ty = 0, cx = 0, cy = 0;
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;   // a finger is scrolling, not pointing: don't swing the scene
       const r = wrap.getBoundingClientRect();
       tx = ((e.clientX - r.left) / r.width - 0.5) * 0.6;
       ty = ((e.clientY - r.top) / r.height - 0.5) * 0.35;
@@ -263,8 +265,11 @@ export default function WeightroomHero({
     wrap.addEventListener("pointermove", onMove);
     wrap.addEventListener("pointerleave", onLeave);
 
+    let shownW = 0, shownH = 0, shownSafe = 0;
     const resize = () => {
-      const w = wrap.clientWidth, h = wrap.clientHeight;
+      const w = wrap.clientWidth, h = wrap.clientHeight, safe = Math.min(h, frameRef.current?.clientHeight || h);
+      if (!w || !h || (w === shownW && h === shownH && safe === shownSafe)) return;
+      shownW = w; shownH = h; shownSafe = safe;
       renderer.setSize(w, h, false);
       cam.aspect = w / h;
       // Pull back on tall/narrow screens so most of the ring width stays in frame (capped so the lifter stays big).
@@ -275,24 +280,36 @@ export default function WeightroomHero({
       cam.position.set(0, LOOK_Y + 1.2, dist);
       fog.near = dist + 4; fog.far = dist + 58;   // starts just behind the lifter, so only the far side of the ring fades
       cam.lookAt(0, LOOK_Y, 0);
-      cam.updateProjectionMatrix();
+      // Centre the scene in the part a toolbar never covers (setViewOffset also updates the projection).
+      cam.setViewOffset(w, h, 0, (h - safe) / 2, w, h);
+      renderer.render(scene, cam);   // setSize wiped the canvas: draw now, or it is shown empty for a frame
     };
     const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
 
     let raf = 0, last = performance.now(), wasScattered = false;
+    let shown = scatterRef.current?.current ?? 0, placed = -1;   // the scatter on screen, and the one the voxels were last placed for
+    let scrolledAt = -Infinity;
+    const onScroll = () => { scrolledAt = performance.now(); };
+    window.addEventListener("scroll", onScroll, { passive: true });
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
+      if (!activeRef.current) { last = t; return; }
+      // Follow the scroll with a short ease: scroll positions arrive unevenly on phones, and the voxels would jerk with them.
+      const target = Math.min(1, Math.max(0, scatterRef.current?.current ?? 0));
+      // Phones, once only the backdrop is left: hold it still while the page scrolls, so the scroll gets the whole frame,
+      // and draw it at half rate otherwise (it drifts very slowly).
+      if (isNarrow && shown >= 0.999 && target >= 0.999 && (t - scrolledAt < 150 || t - last < 30)) return;
       const dt = Math.min(t - last, 100); last = t;
-      if (!activeRef.current) return;
-      const s = Math.min(1, Math.max(0, scatterRef.current?.current ?? 0));
+      shown = reduceMotion || Math.abs(target - shown) < 0.002 ? target : shown + (target - shown) * (1 - Math.exp(-dt / 60));
+      const s = shown;
       if (building && s > 0.01) finishBuild(t);   // scrolled away mid build-in: snap to the built state first
       if (building) stepBuild(t);
       // The lifting loop holds still while scattered (frame and colours frozen) and resumes once reassembled.
       else if (s > 0) next = t + seq[si][1];
       else if (!reduceMotion && t > next) { si = (si + 1) % 3; setFrame(seq[si][0]); next = t + seq[si][1]; }
       if (!building) {
-        if (s > 0) { placeScattered(s); wasScattered = true; }
-        else if (wasScattered) { setFrame(curFrame); placeRing(); wasScattered = false; }
+        if (s > 0) { if (s !== placed) placeScattered(s); placed = s; wasScattered = true; }
+        else if (wasScattered) { setFrame(curFrame); placeRing(); wasScattered = false; placed = -1; }
       }
       // Fully scattered: nothing casts a shadow any more, so stop drawing the voxels and the shadow pass
       // (the background voxels keep drifting behind the page).
@@ -317,6 +334,7 @@ export default function WeightroomHero({
       cancelAnimationFrame(raf);
       window.clearTimeout(fallback);
       ro.disconnect();
+      window.removeEventListener("scroll", onScroll);
       wrap.removeEventListener("pointermove", onMove);
       wrap.removeEventListener("pointerleave", onLeave);
       bigGeo.dispose(); smallGeo.dispose(); mat.dispose();
@@ -332,6 +350,7 @@ export default function WeightroomHero({
       style={{ position: "relative", width: "100%", height, overflow: "hidden", background }}
     >
       <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: "100%" }} aria-hidden="true" />
+      <div ref={frameRef} style={{ position: "absolute", left: 0, right: 0, top: 0, height: "100svh", maxHeight: "100%", pointerEvents: "none" }}>
       {children && (
         <div style={{
           position: "absolute", left: 0, right: 0, [overlayPlacement]: overlayOffset,
@@ -343,6 +362,7 @@ export default function WeightroomHero({
           {children}
         </div>
       )}
+      </div>
     </div>
   );
 }

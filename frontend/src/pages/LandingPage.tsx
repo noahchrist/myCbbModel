@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { formatStamp, isDay, todayCentral } from '../lib/time';
-import { watchStatusBarTap } from '../lib/statusBarTap';
 import { useBackToClose } from '../lib/useBackToClose';
 import SlatePanel from '../components/games/SlatePanel';
 import ModelsPanel from '../components/models/ModelsPanel';
@@ -213,7 +212,7 @@ const LandingPage = () => {
   const heroRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [docked, setDocked] = useState(false);
+  const barRef = useRef<HTMLElement>(null);
   const scatter = useRef(0);
   const [params] = useSearchParams();
   const location = useLocation();
@@ -270,21 +269,28 @@ const LandingPage = () => {
 
   // Scroll progress 0→1 over the first screen drives the hero's fade (a CSS variable, no re-render).
   useEffect(() => {
-    let raf = 0;
+    let raf = 0, lastP = '', lastQ = '', docked: boolean | null = null;
+    // Runs on every scrolled frame, so: read first, then write only what changed, only on the elements that use it
+    // (a variable on <html> restyles the whole page), and no React state (it would re-render every panel mid-scroll).
     const update = () => {
       raf = 0;
-      const p = Math.min(1, Math.max(0, window.scrollY / window.innerHeight));
-      heroRef.current?.style.setProperty('--p', p.toFixed(3));
+      const hero = heroRef.current, bar = barRef.current, stack = viewportRef.current;
+      if (!hero || !bar) return;
+      // the hero's own height, not innerHeight: that one changes as the iPhone toolbar folds away
+      const p = Math.min(1, Math.max(0, window.scrollY / (hero.offsetHeight || window.innerHeight)));
+      const top = stack ? stack.getBoundingClientRect().top : Infinity;
+      if (p.toFixed(3) !== lastP) hero.style.setProperty('--p', lastP = p.toFixed(3));
       scatter.current = Math.min(1, p / 0.8);   // fully scattered a little before the section reaches the top
       // Reveal the launch section's content (staggered in CSS) once it is a third of the way up; it stays revealed.
       if (p > 0.35) sectionRef.current?.classList.add('revealed');
       // Docking: --q goes 0 -> 1 as the card stack rises from DOCK_FROM px below the top to DOCK_TO.
-      const stack = viewportRef.current;
-      if (stack) {
-        const top = stack.getBoundingClientRect().top;
-        const q = Math.min(1, Math.max(0, (DOCK_FROM - top) / (DOCK_FROM - DOCK_TO)));
-        document.documentElement.style.setProperty('--lp-q', q.toFixed(3));
-        setDocked(q > 0.5);
+      const q = Math.min(1, Math.max(0, (DOCK_FROM - top) / (DOCK_FROM - DOCK_TO)));
+      if (q.toFixed(3) !== lastQ) bar.style.setProperty('--lp-q', lastQ = q.toFixed(3));
+      if (docked !== q > 0.5) {
+        docked = q > 0.5;
+        bar.inert = !docked;
+        bar.setAttribute('aria-hidden', String(!docked));
+        try { sessionStorage.setItem(DOCKED_KEY, docked ? '1' : '0'); } catch { /* storage blocked */ }
       }
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
@@ -296,7 +302,6 @@ const LandingPage = () => {
     if (heroRef.current) sized.observe(heroRef.current);
     return () => {
       window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); sized.disconnect(); cancelAnimationFrame(raf);
-      document.documentElement.style.removeProperty('--lp-q');
     };
   }, []);
 
@@ -307,7 +312,6 @@ const LandingPage = () => {
     !params.has('game') &&
     (params.has('date') || params.has('filter') || toModels || !!(location.state as { toGames?: boolean } | null)?.toGames || (isReload() && savedDocked())),
   );
-  useEffect(() => { try { sessionStorage.setItem(DOCKED_KEY, docked ? '1' : '0'); } catch { /* storage blocked */ } }, [docked]);
   // Scroll position with the cards just under the bar, by offsets: their entrance shifts them on screen until it ends.
   const cardsTop = () => {
     let y = 0;
@@ -321,15 +325,6 @@ const LandingPage = () => {
     pendingScroll.current = false;
     window.scrollTo({ top: cardsTop() });
   };
-
-  // iPhone: a tap on the status bar goes to the top of the Games / Models cards, not up to the hero. From there
-  // (or above), a tap goes to the top of the page as usual.
-  useEffect(() => watchStatusBarTap((from) => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    const top = window.scrollY + vp.getBoundingClientRect().top - BAR_H - 12;
-    if (from > top + 8) glideTo(top, 600, (x) => 1 - (1 - x) ** 3);
-  }), []);
 
   // The scroll cue glides down slowly (not the browser's quick smooth scroll) so the voxels visibly break apart.
   const scrollDown = () => {
@@ -367,7 +362,7 @@ const LandingPage = () => {
         <div className="lp-hero-stage">
           <HeroBoundary fallback={<FlatHero scatter={scatter} overlayOffset={CUE_OFFSET}>{scrollCue}</FlatHero>}>
             <Suspense fallback={<div className="hero-fallback" />}>
-              <WeightroomHero height="100dvh" scatter={scatter} background="transparent" overlayOffset={CUE_OFFSET}>{scrollCue}</WeightroomHero>
+              <WeightroomHero height="100%" scatter={scatter} background="transparent" overlayOffset={CUE_OFFSET}>{scrollCue}</WeightroomHero>
             </Suspense>
           </HeroBoundary>
         </div>
@@ -376,7 +371,7 @@ const LandingPage = () => {
         <HeroTicker today={today} onOpen={openPicks} />
       </div>
 
-      <header className="lp-bar" aria-hidden={!docked} inert={!docked}>
+      <header className="lp-bar" ref={barRef}>
         <div className="lp-bar-inner">
           <button className="lp-bar-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="weightroom.io, back to top">
             <picture className="lp-bar-logo">

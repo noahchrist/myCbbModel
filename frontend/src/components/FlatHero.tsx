@@ -31,6 +31,7 @@ const mkFly = (ox: number, oy: number, oz: number, still: boolean): Fly => {
 export default function FlatHero({ scatter, overlayOffset, children }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);   // the part never covered by a phone browser's toolbar
   const [built, setBuilt] = useState(false);
 
   useEffect(() => {
@@ -54,21 +55,22 @@ export default function FlatHero({ scatter, overlayOffset, children }: Props) {
     const dust = Array.from({ length: narrow ? 40 : 90 }, () => (
       { x: rand(-80, 80), y: rand(-45, 45), z: rand(-70, -30), s: rand(0.35, 1.1), v: rand(0.0006, 0.0018) }));
 
-    let w = 0, h = 0, dist = 60, ringScale = 1;
+    let w = 0, h = 0, cy = 0, dist = 60, ringScale = 1;   // cy: the scene's centre, from the top
     const resize = () => {
-      w = wrap.clientWidth; h = wrap.clientHeight;
+      w = wrap.clientWidth; h = wrap.clientHeight; cy = Math.min(h, frameRef.current?.clientHeight || h) / 2;
       const dpr = Math.min(window.devicePixelRatio, 2), aspect = w / h;
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       dist = Math.min(aspect < 0.8 ? 84 : 78, Math.max(54, 19 / (FOV_TAN * aspect)));
       ringScale = clamp(0.55 + 0.45 * aspect, 0.75, 1);
       dirty = true;
+      if (drawnAt >= 0) draw(performance.now(), drawnAt);   // resizing wiped the canvas: don't show it empty for a frame
     };
 
     /** A square (sw x sh in scene units) centred on a scene point. */
     const square = (x: number, y: number, z: number, sw: number, sh = sw) => {
       const k = h / (2 * FOV_TAN * (dist - z));
-      ctx.fillRect(w / 2 + x * k - (sw * k) / 2, h / 2 - (y - LOOK_Y) * k - (sh * k) / 2, sw * k, sh * k);
+      ctx.fillRect(w / 2 + x * k - (sw * k) / 2, cy - (y - LOOK_Y) * k - (sh * k) / 2, sw * k, sh * k);
     };
 
     let spin = Math.random() * Math.PI * 2, si = 0, next = 0, building = !still, dirty = true, drawnAt = -1;
@@ -94,7 +96,7 @@ export default function FlatHero({ scatter, overlayOffset, children }: Props) {
       ctx.fillStyle = COLORS.navy;
       ctx.globalAlpha = 0.12 * (1 - s) * grown;
       ctx.beginPath();
-      ctx.ellipse(w / 2, h / 2 - (FLOOR_Y + bob - LOOK_Y) * k0, 6.5 * k0, 1.1 * k0, 0, 0, 7);
+      ctx.ellipse(w / 2, cy - (FLOOR_Y + bob - LOOK_Y) * k0, 6.5 * k0, 1.1 * k0, 0, 0, 7);
       ctx.fill();
 
       const drawRing = (front: boolean) => {
@@ -156,13 +158,15 @@ export default function FlatHero({ scatter, overlayOffset, children }: Props) {
   }, [scatter]);
 
   return (
-    <div ref={wrapRef} style={{ position: "relative", width: "100%", height: "100dvh", overflow: "hidden" }}>
+    <div ref={wrapRef} style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
       <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: "100%" }} aria-hidden="true" />
+      <div ref={frameRef} style={{ position: "absolute", left: 0, right: 0, top: 0, height: "100svh", maxHeight: "100%", pointerEvents: "none" }}>
       <div style={{
         position: "absolute", left: 0, right: 0, bottom: overlayOffset, display: "flex", justifyContent: "center",
         opacity: built ? 1 : 0, transition: "opacity 700ms ease", pointerEvents: built ? "auto" : "none",
       }}>
         {children}
+      </div>
       </div>
     </div>
   );

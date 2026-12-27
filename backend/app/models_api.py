@@ -26,6 +26,7 @@ router = APIRouter()
 # One build at a time: caps the memory a fit takes, and makes the model-limit / duplicate-name checks safe
 # against simultaneous requests (the API runs as one process).
 _BUILD_LOCK = threading.Lock()
+COMMUNITY_START = "2026-12-27"   # Community Picks begin at launch: picks made for earlier days (The Maestro's history) don't count
 COMMUNITY_MIN_EV = 0.0   # a pick is a community pick when the all-model average EV is above this
 
 
@@ -431,9 +432,9 @@ def _community_record(conn):
     """Every day's community picks so far as model_picks-like rows with a flat 1-unit stake at the shown
     price (win = the price's profit, loss = -1, push 0) and `net` (win +1, loss -1), for _stats / _cumulative."""
     rows, evals = defaultdict(list), defaultdict(lambda: defaultdict(list))
-    for r in conn.execute("SELECT * FROM model_picks"):
+    for r in conn.execute("SELECT * FROM model_picks WHERE pick_day >= ?", (COMMUNITY_START,)):
         rows[r["pick_day"]].append(r)
-    for day, gid, bt, p in conn.execute("SELECT pick_day, game_id, bet_type, p_first FROM model_evals"):
+    for day, gid, bt, p in conn.execute("SELECT pick_day, game_id, bet_type, p_first FROM model_evals WHERE pick_day >= ?", (COMMUNITY_START,)):
         evals[day][(gid, bt)].append(p)
     out = []
     for day, day_rows in rows.items():
@@ -468,7 +469,7 @@ def community_picks(date: str):
         next_day = conn.execute("SELECT min(pick_day) FROM model_picks WHERE pick_day > ?", (day,)).fetchone()[0]
     finally:
         conn.close()
-    picks = _community(rows, evals)
+    picks = _community(rows, evals) if day >= COMMUNITY_START else []
     considered = len(picks)
     picks = [p for p in picks if p["community_pick"]]   # only community picks are shown
     picks.sort(key=lambda x: -x["consensus_ev"])
