@@ -19,7 +19,8 @@ SCHEMA = [
         coefs TEXT NOT NULL,             -- JSON: spread / total fits (model.fit)
         created_at TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active',   -- active | deleted
-        is_demo INTEGER NOT NULL DEFAULT 0)""",
+        is_demo INTEGER NOT NULL DEFAULT 0,
+        community INTEGER NOT NULL DEFAULT 1)""",   # 0 = left out of Community Picks (still counts in All Models)
     "CREATE INDEX IF NOT EXISTS models_user ON models (user_id, status)",
     """CREATE TABLE IF NOT EXISTS model_picks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,6 +67,10 @@ def ensure_schema():
             conn.execute("PRAGMA journal_mode=WAL")   # cron writes must not block API reads
         for s in SCHEMA:
             conn.execute(s)
+        if "community" not in {r[1] for r in conn.execute("PRAGMA table_info(models)")}:
+            conn.execute("ALTER TABLE models ADD COLUMN community INTEGER NOT NULL DEFAULT 1")
+            # once, with the new column: The Overload's history predates the site's launch, so it isn't the community's
+            conn.execute("UPDATE models SET community = 0 WHERE name = 'The Overload'")
         conn.commit()
     finally:
         conn.close()

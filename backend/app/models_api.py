@@ -26,6 +26,8 @@ router = APIRouter()
 # One build at a time: caps the memory a fit takes, and makes the model-limit / duplicate-name checks safe
 # against simultaneous requests (the API runs as one process).
 _BUILD_LOCK = threading.Lock()
+# models that take part in Community Picks (picks, average chance, support counts, record); deleted ones still do
+IN_COMMUNITY = "model_id NOT IN (SELECT id FROM models WHERE community = 0)"
 COMMUNITY_MIN_EV = 0.0   # a pick is a community pick when the all-model average EV is above this
 
 
@@ -431,9 +433,9 @@ def _community_record(conn):
     """Every day's community picks so far as model_picks-like rows with a flat 1-unit stake at the shown
     price (win = the price's profit, loss = -1, push 0) and `net` (win +1, loss -1), for _stats / _cumulative."""
     rows, evals = defaultdict(list), defaultdict(lambda: defaultdict(list))
-    for r in conn.execute("SELECT * FROM model_picks"):
+    for r in conn.execute(f"SELECT * FROM model_picks WHERE {IN_COMMUNITY}"):
         rows[r["pick_day"]].append(r)
-    for day, gid, bt, p in conn.execute("SELECT pick_day, game_id, bet_type, p_first FROM model_evals"):
+    for day, gid, bt, p in conn.execute(f"SELECT pick_day, game_id, bet_type, p_first FROM model_evals WHERE {IN_COMMUNITY}"):
         evals[day][(gid, bt)].append(p)
     out = []
     for day, day_rows in rows.items():
@@ -457,12 +459,13 @@ def community_picks(date: str):
     day = _day(date)
     conn = common.master(readonly=True)
     try:
-        rows = conn.execute("SELECT * FROM model_picks WHERE pick_day = ?", (day,)).fetchall()
+        rows = conn.execute(f"SELECT * FROM model_picks WHERE pick_day = ? AND {IN_COMMUNITY}", (day,)).fetchall()
         evals = defaultdict(list)   # (game, bet_type) -> each model's P(home covers) / P(over)
-        for gid, bt, p in conn.execute("SELECT game_id, bet_type, p_first FROM model_evals WHERE pick_day = ?", (day,)):
+        for gid, bt, p in conn.execute(f"SELECT game_id, bet_type, p_first FROM model_evals WHERE pick_day = ? AND {IN_COMMUNITY}", (day,)):
             evals[(gid, bt)].append(p)
-        n_active = conn.execute("SELECT count(*) FROM models WHERE status = 'active'").fetchone()[0]
-        n_ran = conn.execute("SELECT count(*) FROM model_runs WHERE pick_day = ?", (day,)).fetchone()[0]
+        n_active = conn.execute("SELECT count(*) FROM models WHERE status = 'active' AND community = 1").fetchone()[0]
+        n_ran = conn.execute(f"SELECT count(*) FROM model_runs WHERE pick_day = ? AND {IN_COMMUNITY}", (day,)).fetchone()[0]
+        # the days with picks count every model: the date picker they feed is shared with My Models
         first, last = conn.execute("SELECT min(pick_day), max(pick_day) FROM model_picks").fetchone()
         prev_day = conn.execute("SELECT max(pick_day) FROM model_picks WHERE pick_day < ?", (day,)).fetchone()[0]
         next_day = conn.execute("SELECT min(pick_day) FROM model_picks WHERE pick_day > ?", (day,)).fetchone()[0]

@@ -229,6 +229,6 @@ export interface AllModels {
 
 /** What a day without picks says: no games, games but no pick, or too early (`ran`: today's picks have been made). */
 export const noPicks = (state: DayState, day: string, today: string, ran: boolean) =>
-  state === 'none' ? 'No games this day'
-    : state === 'games' && (day < today || (day === today && ran)) ? 'No picks identified'
-      : 'No data yet';
+  state === 'none' ? 'No games this day.'
+    : state === 'games' && (day < today || (day === today && ran)) ? 'No picks identified.'
+      : 'No data yet.';
