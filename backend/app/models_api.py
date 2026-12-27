@@ -253,7 +253,7 @@ def my_models(user: User = Depends(current_user)):
 def all_models(user: User | None = Depends(optional_user)):
     """Every active model's season record for the public model cards: name, owner, base, risk and
     bet types, plus stats. No sliders, coefficients or picks (those stay owner-only). `all` = the
-    same stats over every model's picks together, `all_series` its units won by day; `community` /
+    same stats over every model's picks together (deleted models included, so a delete never changes the record), `all_series` its units won by day; `community` /
     `community_series` = the community picks' record (1 unit on each) and wins minus losses by day. Best ROI first (no graded
     picks last)."""
     conn = common.master(readonly=True)
@@ -261,8 +261,7 @@ def all_models(user: User | None = Depends(optional_user)):
         ms = conn.execute("""SELECT m.*, u.username, u.role FROM models m JOIN users u ON u.id = m.user_id
                              WHERE m.status = 'active'""").fetchall()
         picks = defaultdict(list)
-        for r in conn.execute("""SELECT p.* FROM model_picks p JOIN models m ON m.id = p.model_id
-                                 WHERE m.status = 'active'"""):
+        for r in conn.execute("SELECT * FROM model_picks"):   # deleted models' too: they still count in `all`
             picks[r["model_id"]].append(r)
         community = _community_record(conn)
     finally:
