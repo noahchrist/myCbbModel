@@ -13,7 +13,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.81.1",
     "clsx": "^2.1.1",
     "framer-motion": "^11.15.0",
     "react": "^19.1.1",
@@ -21,12 +20,14 @@
     "react-is": "^19.2.4",
     "react-router-dom": "^7.9.4",
     "react-toastify": "^11.0.5",
-    "recharts": "^3.8.1"
+    "recharts": "^3.8.1",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",
     "@types/react": "^19.1.13",
     "@types/react-dom": "^19.1.9",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^5.0.3",
     "baseline-browser-mapping": "^2.8.30",
     "eslint": "^9.36.0",
@@ -37,7 +38,7 @@
     "vite": "^7.1.7"
   },
   "allowScripts": {
-    "esbuild@0.25.10": true,
+    "esbuild@0.28.2": true,
     "fsevents@2.3.3": true
   }
 }

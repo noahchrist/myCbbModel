@@ -1,0 +1,76 @@
+/* Login / sign-up modal (components/auth/AuthModal.tsx). The modal itself is .modal in index.css. */
+
+.auth-modal { color: var(--text-primary); max-width: 420px; }
+.auth-modal .form-group input[aria-invalid='true'] { border-color: var(--danger); }
+.auth-hint { display: block; margin-top: 0.35rem; font-size: 0.8rem; color: var(--text-muted); }
+.auth-hint.bad { color: var(--danger); }
+.auth-error {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--danger);
+  border-radius: 4px;
+  background: rgba(192, 57, 43, 0.08);
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+.auth-note { margin: 0.75rem 0 0; font-size: 0.85rem; color: var(--text-muted); text-align: center; }
+.auth-modal h2 + .auth-note { margin: -0.75rem 0 1.25rem; text-align: left; }
+
+/* landing top bar: account button (components/auth/AccountButton.tsx) */
+.lp-account { position: relative; }
+.lp-account-btn {
+  display: block;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.lp-account-btn:hover .lp-avatar-bg { fill: var(--primary); }
+.lp-avatar { display: block; width: 100%; height: 100%; }
+.lp-avatar-bg { fill: rgba(9, 37, 62, 0.14); transition: fill 0.15s; }
+.lp-avatar-fg { fill: var(--lp-ink); }
+.lp-account-name { padding: 0.45rem 0.75rem 0.5rem; margin-bottom: 0.2rem; border-bottom: 1px solid var(--border); font-size: 0.8rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-account-btn:focus-visible { outline: 2px dashed var(--lp-ink); outline-offset: 2px; }
+.lp-account-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 11rem;
+  padding: 0.35rem;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgba(9, 37, 62, 0.18);
+}
+.lp-account-menu button {
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+.lp-account-menu button:hover, .lp-account-menu button:focus-visible { background: var(--background); outline: none; }
+@media (max-width: 720px) {
+  .lp-account-btn { width: 32px; height: 32px; }
+}
+.auth-modal .link-btn { font: inherit; }
+
+/* after creating an account (components/auth/WelcomePopup.tsx) */
+.wp-title { margin: 0 0 1.1rem; font-size: 1.3rem; line-height: 1.3; overflow-wrap: anywhere; }
+.wp-tabs { display: grid; gap: 0.7rem; margin: 0 0 1.1rem; text-align: left; }
+.wp-tabs > div { padding: 0.7rem 0.9rem; border-radius: 10px; background: var(--lighter); }
+.wp-tabs dt { font-weight: 700; }
+.wp-tabs dd { margin: 0.2rem 0 0; font-size: 0.9rem; line-height: 1.45; }
+.wp-intro .wp-tabs { margin: 1rem 0; gap: 0.5rem; }
+.wp-intro .wp-tabs dd, .wp-intro .mp-popup-msg { font-size: 0.85rem; }
+.wp-intro .wp-tabs dt { font-size: 0.95rem; }
+.wp-actions { display: grid; gap: 0.6rem; margin-top: 1.2rem; }
+.wp-actions .mp-switch.mp-orange, .wp-actions .mp-btn-cancel { padding: 0.6rem 1rem; font-size: 0.95rem; }
